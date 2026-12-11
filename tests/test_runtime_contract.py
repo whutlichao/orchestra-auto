@@ -589,6 +589,93 @@ class MessagingVersionAdaptationTests(unittest.TestCase):
                 self.assertIn(["orca", "orchestration", "check", "--help"], runner.calls)
                 self.assertIn(["orca", "orchestration", "inbox", "--help"], runner.calls)
 
+    def test_live_1_4_304_guide_and_help_wording_pass_without_human_override(self):
+        """Captured Orca 1.4.304 guide/help phrasing must satisfy _check_messaging directly."""
+        import importlib.util
+        import json
+        from unittest.mock import patch
+
+        guide_1_4_304 = (
+            "## When Orca wakes you\n"
+            "- In a chat, each message arrives whole as its own message: act on it. A wake\n"
+            "  that names a `check` command (a terminal, or one message too large for a chat\n"
+            "  message) means run that command.\n"
+            "- Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`\n"
+            "  shows mail `check` already handled.\n"
+            "Finished workers close on their own unless `worker-list` gives one a `next`; follow\n"
+            "it. Kept-open workers, including new-workspace ones, stay open for the user.\n"
+            "A closing worker also closes the setup terminal and startup tabs its start opened,\n"
+            "and terminals it created without `--keep-open` (workers started before this version,\n"
+            "or on a legacy paired host, have none); a failed setup stays open.\n"
+        )
+        check_help_1_4_304 = (
+            "Usage: orca orchestration check [--terminal <handle>] [--run <run_id>] "
+            "[--ack <delivery_id>] [--unread | --peek | --all] [--types <type,...>] "
+            "[--format] [--wait] [--timeout-ms <n>] [--retry-request <id>] [--json]\n"
+            "  default: return the bound Run's oldest unread FIFO batch and mark it handled.\n"
+            "  --peek: return only unread messages without marking them read.\n"
+            "  --retry-request <id>  Reissue an earlier request by its ID; replays its result instead of repeating it\n"
+            "Notes:\n"
+            "  A consuming check marks the batch it returns as handled, so the next check returns newer mail; no --ack is needed.\n"
+            "  If a check response was lost, rerun it with the --retry-request it printed to get the same batch. "
+            "To find mail after losing context, run orca orchestration inbox --terminal <mailbox> --limit <n> --full and name the mailbox: "
+            "run:<run_id> for a coordinator's bound Run, or dispatch:<dispatch_id> for a worker, including mail it read before it bound a helper Run.\n"
+        )
+        inbox_help_1_4_304 = (
+            "Usage: orca orchestration inbox [--limit <n>] [--terminal <handle>] [--run <run_id>] [--full] [--json]\n"
+            "Options:\n"
+            "  --pairing-code <code>  Run against a remote Orca server using an orca://pair?... code\n"
+            "  --environment <selector> Run against a saved paired Orca server (id or name), or `local` for this machine's own Orca over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them\n"
+            "  --terminal <handle>  Runtime-issued terminal handle\n"
+            "  --full                 Print the full record Orca returned instead of the concise view\n"
+            "Notes:\n"
+            "  Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.\n"
+        )
+
+        class Runner:
+            def __init__(self):
+                self.calls = []
+
+            def run(self, argv, timeout=None):
+                self.calls.append(list(argv))
+                outputs = {
+                    ("--version",): "1.4.304\n",
+                    ("skills", "get", "orchestration", "--environment", "local"): guide_1_4_304,
+                    ("orchestration", "check", "--help"): check_help_1_4_304,
+                    ("orchestration", "inbox", "--help"): inbox_help_1_4_304,
+                    ("status", "--json", "--environment", "local"): json.dumps({
+                        "ok": True,
+                        "result": {"caller": {"orcaSessionId": "session-14304", "live": True}},
+                    }),
+                }
+                value = outputs.get(tuple(argv[1:]))
+                return {"returncode": 0 if value is not None else 1,
+                        "stdout": value or "", "stderr": ""}
+
+        migration = {"legacy_migration_complete": True, "migration_evidence_ref": "native"}
+        for package in PACKAGES:
+            spec = importlib.util.spec_from_file_location(
+                "contract_1_4_304", ROOT / "skills" / package / "scripts" / "preflight.py"
+            )
+            assert spec is not None and spec.loader is not None
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            runner = Runner()
+            env = {
+                "ORCA_STRUCTURED_SESSION": "1",
+                "ORCA_AGENT_SESSION_ID": "session-14304",
+                "ORCA_ENVIRONMENT": "paired-remote",
+            }
+            with self.subTest(package=package), patch.dict(os.environ, env, clear=True):
+                item = module._check_messaging({"messaging": migration}, runner)
+                self.assertEqual(item["result"], "pass", item["note"])
+                self.assertEqual(item["observed"]["semantic_basis"], "documented_contract")
+                self.assertEqual(item["observed"]["session_source"], "live_structured_chat")
+                self.assertIn(["orca", "--version"], runner.calls)
+                self.assertIn(["orca", "status", "--json", "--environment", "local"], runner.calls)
+                self.assertIn(["orca", "orchestration", "check", "--help"], runner.calls)
+                self.assertIn(["orca", "orchestration", "inbox", "--help"], runner.calls)
+
     def test_local_environment_flag_injected_only_when_remote_env_is_set(self):
         """Scripts must pin --environment local only when ORCA_ENVIRONMENT/ORCA_PAIRING_CODE is non-empty."""
         import importlib.util

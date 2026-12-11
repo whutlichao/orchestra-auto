@@ -163,17 +163,19 @@ orca automations edit "<watch_automation_id>" \
 ### 3.6 运行态防冲突与动态标签
 
 1. **先解析项目**：用事件的 `owner/name` 匹配唯一 `projects` 项；未注册仓库只通知、不派发。
-2. **四源运行态强去重**：对任何 `issue:<n>` 或 `pr:<n>` 派活前，查询 `orca reference find`、worktree 运行态、`orca orchestration worker-list`、`orca orchestration run-list` 与 `$ORCA_LEDGER_HOME`。实测 Orca `1.4.265` 的 `orca worktree ps` 不支持 `--repo`；先对当前安装的 CLI 运行 `orca worktree ps --help`，若 `--repo` 不可用，跨项目视图用 `orca worktree ps --json`，单仓列表用 `orca worktree list --repo "<target_repo>" --json`。
+2. **四源运行态强去重**：对任何 `issue:<n>` 或 `pr:<n>` 派活前，查询 `orca reference find`、worktree 运行态、`orca orchestration worker-list`、`orca orchestration run-list` 与 `$ORCA_LEDGER_HOME`。实测 Orca `1.4.265`（在 `1.4.304` 仍如此）的 `orca worktree ps` 不支持 `--repo`；先对当前安装的 CLI 运行 `orca worktree ps --help`，若 `--repo` 不可用，跨项目视图用 `orca worktree ps --json`，单仓列表用 `orca worktree list --repo "<target_repo>" --json`。
 3. **动态读取 `triage-labels.md`**：读取已解析项目的 `triage_labels_file` 与 `docs/agents/issue-tracker.md`，不得套用另一个仓库的标签名。
 
 若已有活跃 worktree、受监督 worker 或 `implement-spec` 父级 Run 正在处理该票，只用 `orca bot item set --id <id> --status waiting --note "..."` 关联并观测，**绝不拉起第二个重复 worker**。
 
-#### Bot 事项状态流转与 Orca 1.4.277 新参数
+#### Bot 事项状态流转与 Orca 1.4.277–1.4.304 新参数
 
-- **`needs-you`**：等待主人拍板（`orca bot item set <id> --status needs-you --comment "<背景>" --ask "<问题>" --option "<选项>" [--recommended <n>]`）；主人回复后事项会自动回到 `in-progress`。
+- **`needs-you`**：等待主人拍板（`orca bot item set <id> --expected-version <n> --status needs-you --comment "<背景>" --ask "<问题>" --option "<选项>" [--recommended <n>]`）；主人回复后事项会自动回到 `in-progress`。
 - **`waiting`**：仅用于没有自己 worker 在做的外部等待（如无人看管的 CI、部署、同事评审或反冲突观测外部已有 Run），且必须传 `--note "<唤醒依据>"`（不超过 200 字符）。反冲突复用外部已有 Run 时保持 `waiting`，勿用 `orca bot item link` 自建状态把 `waiting` 覆盖为 `in-progress`。
 - **`in-progress`**：自己启动的 worker（含 reviewer）正在推进；`worker-start --item <n>` 与 `orca bot item link` 会自动把自己的事项置回 `in-progress`（除非仍有未回答的 `--ask` 使其留在 `needs-you`）。
-- **`orca automations watch-pr` 与 `worker-start --for <message_id>`**：可用 `orca automations watch-pr <owner/repo#n> --bot <name> [--by <time> | --for <length>]` 为单个 PR 设一次性事件等待（`github.ci_finished`、`pr_conflicted`、`pr_merged`、`pr_closed`、`review`、`review_comment`、`comment`）；用 `worker-start --for <message_id>` 可将新启动的 worker 关联到它所应答的提问消息。
+- **乐观锁与事项生命周期（`1.4.304`）**：在 `orca bot item set` 与 `orca bot item reassign` 中传入 `orca bot item show` 返回的 `--expected-version <n>`，防止多事件并发唤醒时覆盖写；用 `orca bot item comment <id> --text-file <path> [--file <path>]...` 可直接在事项中附带日志或截图；用 `orca bot item reassign <id> --to <bot:<name>|owner>` 转交未关闭事项（不可转给 worker）；`orca bot item cancel <id> --reason "<原因>"` 在仍关联未关闭 PR、活跃 worker 或有效等待时会拒绝取消，仅当确有意放弃时显式传 `--force`。
+- **回复文件、Slack 富交互与连接器（`1.4.304`）**：多行回复优先用 `orca bot reply --text-file <path|->` 替代 shell heredoc；Slack 线程还支持 `--choice <label>`、`--card-file <path|->`、`--file <path>` 与 `--leave-thread`；`orca bot connectors --offer <slack|linear|github|google|webhook>` 新增 `webhook`。
+- **`orca automations watch-pr` 与 `worker-start --for <message_id>`**：可用 `orca automations watch-pr <owner/repo#n> --bot <name> [--by <time> | --for <length>]` 为单个 PR 设一次性事件等待（`github.ci_finished`、`pr_conflicted`、`pr_merged`、`pr_closed`、`review`、`review_comment`、`comment`）；用 `worker-start --for <message_id>`（或 `send --to dispatch:<id> --for <message_id>`）可将 worker 关联到它所应答的提问消息。
 
 ---
 
