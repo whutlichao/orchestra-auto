@@ -30,6 +30,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -42,8 +43,11 @@ PREFLIGHT_RELATIVE = Path("scripts") / "preflight.py"
 LEDGER_RELATIVE = Path("scripts") / "ledger.py"
 RUN_ID = "run_alpha"
 BASE_COMMIT = "44a427a9662c38a76419589e4149193b8adf1688"
-ROUND_START = "2026-10-29T10:00:00Z"
-CHECKED_AT = "2026-10-29T10:05:00Z"
+_FIXTURE_NOW = datetime.now(timezone.utc).replace(microsecond=0)
+ROUND_START = (_FIXTURE_NOW - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+GUIDE_FETCHED_AT = (_FIXTURE_NOW - timedelta(minutes=4)).strftime("%Y-%m-%dT%H:%M:%SZ")
+STALE_GUIDE_FETCHED_AT = (_FIXTURE_NOW - timedelta(minutes=65)).strftime("%Y-%m-%dT%H:%M:%SZ")
+CHECKED_AT = _FIXTURE_NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def load_script(skill_dir, relative, module_name):
@@ -276,7 +280,7 @@ class PreflightTestCase(unittest.TestCase):
             "checked_at": CHECKED_AT,
             "base_commit": BASE_COMMIT,
             "guide": {
-                "fetched_at": "2026-10-29T10:01:00Z",
+                "fetched_at": GUIDE_FETCHED_AT,
                 "path": str(self.guide),
                 "version": "1.4.244",
                 "command": "skills get orchestration",
@@ -686,7 +690,7 @@ class MechanicalItemTests(PreflightTestCase):
         fresh = self.check()
         self.assertEqual(self.item(fresh, "guide-freshness")["result"], "pass")
         observed = self.item(fresh, "guide-freshness")["observed"]
-        self.assertEqual(observed["fetched_at"], "2026-10-29T10:01:00Z")
+        self.assertEqual(observed["fetched_at"], GUIDE_FETCHED_AT)
         self.assertTrue(observed["path_exists"])
 
         on_disk = self.check(guide={"path": str(self.guide), "version": "1.4.244"})
@@ -694,7 +698,7 @@ class MechanicalItemTests(PreflightTestCase):
         self.assertFalse(on_disk["blocking"]["allowed"])
 
         stale = self.check(guide={
-            "fetched_at": "2026-10-29T09:00:00Z",
+            "fetched_at": STALE_GUIDE_FETCHED_AT,
             "path": str(self.guide),
         })
         self.assertEqual(self.item(stale, "guide-freshness")["result"], "fail")
