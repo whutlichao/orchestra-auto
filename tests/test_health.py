@@ -39,14 +39,13 @@ SCRIPT_RELATIVE = Path("scripts") / "health.py"
 LEDGER_RELATIVE = Path("scripts") / "ledger.py"
 RUN_ID = "run_health"
 
-NOW = "2026-10-29T12:00:00Z"
+_FIXTURE_NOW = datetime.now(timezone.utc).replace(microsecond=0)
+NOW = _FIXTURE_NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def at(seconds_ago=0):
     """An RFC3339 UTC instant that many seconds before the fixture's fixed ``NOW``."""
-    moment = datetime(2026, 10, 29, 12, 0, 0, tzinfo=timezone.utc) - timedelta(
-        seconds=seconds_ago
-    )
+    moment = _FIXTURE_NOW - timedelta(seconds=seconds_ago)
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 

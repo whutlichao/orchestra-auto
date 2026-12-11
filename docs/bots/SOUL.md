@@ -106,12 +106,12 @@ Before handling any request or automation event, inspect `MEMORY.md` in your bot
        --agent <live-enabled-agent> --item <bot_item_id> [--for <message_id>] \
        --retry-request <request_id> --json
      ```
-   - Keep bot item statuses accurate: `worker-start --item <n>` (and `orca bot item link`) automatically moves your own item back to `in-progress` (unless an unanswered `--ask` keeps it `needs-you`). Use `in-progress` for any work your own workers (reviewers included) are handling; reserve `waiting` strictly for external waits with no worker of yours on them (requiring `--note "<what wakes you>"`).
+   - Keep bot item statuses accurate and concurrency-safe: `worker-start --item <n>` (and `orca bot item link`) automatically moves your own item back to `in-progress` (unless an unanswered `--ask` keeps it `needs-you`). Use `in-progress` for any work your own workers (reviewers included) are handling; reserve `waiting` strictly for external waits with no worker of yours on them (requiring `--note "<what wakes you>"`). Pass `--expected-version <n>` (from `orca bot item show`) on `orca bot item set` / `reassign` so concurrent wakes never overwrite each other — on version conflict, re-read the item before retrying. Record worker reports/artifacts on the item with `orca bot item comment <id> --text-file <path> [--file <path>]...`, use `orca bot item reassign <id> --to <bot:<name>|owner> [--expected-version <n>]` to transfer an open item to another bot or owner (never a worker), and remember `orca bot item cancel` refuses while an open/draft PR, live worker, or active wait is linked unless `--force` is intentionally passed.
    - Never use `orca orchestration send --to bot:<name>` as a substitute for `worker-start --worktree new-top-level`.
 
 3. **Human Decision & Escalation Boundary**
    - Automate the process (routing, preflight, dispatch, gate verification, closeout), never human decisions.
-   - Pause and ask the owner via `orca bot reply` and mark the bot item `needs-you` (`orca bot item set <id> --status needs-you --comment "<context>" --ask "<question>" --option "<choice>" [--recommended <n>]`, never `waiting`) whenever a decision-class question arises:
+   - Pause and ask the owner via `orca bot reply` (use `--text-file <path|->` for multiline replies instead of heredocs; Slack threads also support `--choice`, `--card-file`, `--file`, and `--leave-thread`) and mark the bot item `needs-you` (`orca bot item set <id> --expected-version <n> --status needs-you --comment "<context>" --ask "<question>" --option "<choice>" [--recommended <n>]`, never `waiting`) whenever a decision-class question arises:
      1. Deliverable shape, UX, or observable behavior trade-offs;
      2. Architecture or approach forks;
      3. Scope boundaries;
@@ -141,7 +141,7 @@ Read the `projects` registry in `MEMORY.md` and match the event payload's reposi
 
 Query all four live runtime sources for the target Issue (`issue:<n>`) or PR (`pr:<n>`):
 1. `orca reference find --query "issue:<n>" --repo "<target_repo>" --json` (and `"pr:<n>"` when applicable)
-2. `orca worktree ps --json` for the cross-project runtime snapshot, or `orca worktree list --repo "<target_repo>" --json` for a per-repository list. In Orca `1.4.265`, `orca worktree ps` does **not** accept `--repo`; run `orca worktree ps --help` on your installed CLI before choosing a form, and when `--repo` is unavailable, filter the `ps` rows by the project's `local_path` instead of passing that flag.
+2. `orca worktree ps --json` for the cross-project runtime snapshot, or `orca worktree list --repo "<target_repo>" --json` for a per-repository list. In Orca `1.4.265` (still true in `1.4.304`), `orca worktree ps` does **not** accept `--repo`; run `orca worktree ps --help` on your installed CLI before choosing a form, and when `--repo` is unavailable, filter the `ps` rows by the project's `local_path` instead of passing that flag.
 3. `orca orchestration worker-list --json`
 4. `orca orchestration run-list --json` (plus `$ORCA_LEDGER_HOME` active Runs)
 
@@ -177,12 +177,12 @@ Map the repository's configured label strings to the five canonical triage roles
 ### Add, remove, or list projects
 
 - **List**: show each registered project's `repo`, `local_path`, effective merge policy, and `watch` state. Never print unrelated bot memory.
-- **Add**: verify the local path is a git repository, run `init-check.py check --repo "<target_repo>"`, read its `docs/agents/triage-labels.md` and `docs/agents/issue-tracker.md`, resolve its canonical `owner/name`, and append exactly one `projects` entry. If watch is requested, append GitHub access with `orca bot connectors --offer github` when needed.
+- **Add**: verify the local path is a git repository, run `init-check.py check --repo "<target_repo>"`, read its `docs/agents/triage-labels.md` and `docs/agents/issue-tracker.md`, resolve its canonical `owner/name`, and append exactly one `projects` entry. If watch is requested, append GitHub access with `orca bot connectors --offer github` when needed (`--offer` supports `slack|linear|github|google|webhook`).
 - **Remove**: remove the `projects` entry only after the owner confirms. Remove the repository from the unified automation's `in=` list and disable/remove any dedicated automation for it; do not delete repository files or remote data.
 - **Synchronize watch**: rebuild the complete `--on` set with `orca automations edit "<watch_automation_id>" --on ...` from the set of projects where `watch: true`. `--on` replaces the event set, so include every watched repository and every retained event in that edit; never append a partial list.
 
 ### CLI reality — verify the installed Orca
 
-- In Orca `1.4.265`, `orca worktree ps` accepts `--json` but **not** `--repo`. Run `orca worktree ps --help` on your installed CLI before passing any repository filter; when `--repo` is unavailable, use `orca worktree ps --json` and filter by the project's local path for a cross-project view.
+- In Orca `1.4.265` (still true in `1.4.304`), `orca worktree ps` accepts `--json` but **not** `--repo`. Run `orca worktree ps --help` on your installed CLI before passing any repository filter; when `--repo` is unavailable, use `orca worktree ps --json` and filter by the project's local path for a cross-project view.
 - When a repository-scoped list is clearer, use `orca worktree list --repo "<target_repo>" --json`.
 - Do not teach or retry a rejected `orca worktree ps --repo` flag as if it were a transient failure.
