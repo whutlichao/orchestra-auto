@@ -145,7 +145,8 @@ LIVE_SETTINGS_FIELDS = ("defaultTuiAgent", "disabledTuiAgents")
 #: can carry the settings schema, so the filename must exclude them before the schema probe.
 LIVE_SETTINGS_SNAPSHOT_MARKERS = (".backup.", ".pre-migration.")
 NO_FALLBACK_NOTE = (
-    "no fallback source (orca-data.json, backups, exports or skill text) is used"
+    "no fallback source (orca-data.json, backups, migration snapshots, exports or "
+    "skill text) is used"
 )
 
 
