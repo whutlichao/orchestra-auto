@@ -149,7 +149,7 @@ def make_state_database(profile_dir, rows=None, create_table=True, name="state.d
     """Write a temporary settings fixture; never a live Orca database.
 
     The table and column names are the version-scoped schema first recorded with Orca CLI
-    1.4.244 on 2026-10-29 and re-verified with Orca CLI 1.4.304 on 2026-12-11. A test may
+    1.4.244 on 2026-10-29 and re-verified with Orca CLI 1.4.316 on 2026-12-21. A test may
     deliberately break any of them to prove that an unreadable database fails instead of
     falling back.
     """
@@ -758,7 +758,60 @@ class LiveSettingsTests(PreflightTestCase):
         self.assertEqual(item["observed"]["database"], "state.db")
         self.assertEqual(item["observed"]["defaultTuiAgent"], "claude")
         self.assertEqual(item["observed"]["disabledTuiAgents"], [])
-        self.assertIn("no other non-backup candidate was present", item["note"])
+        self.assertIn(
+            "no other non-backup, non-pre-migration candidate was present", item["note"]
+        )
+
+    def test_a_pre_migration_snapshot_is_ignored_but_two_real_databases_still_fail(self):
+        """Orca's migration snapshot is a real settings database Orca no longer uses.
+
+        Probing it would select a stale default agent, so it must be excluded by name
+        before the schema probe; two genuinely active databases must still fail closed.
+        """
+        make_state_database(
+            self.profile,
+            name="state.pre-migration.db",
+            payload=json.dumps({
+                "defaultTuiAgent": "decoy-agent",
+                "disabledTuiAgents": ["decoy"],
+            }),
+        )
+        receipt = self.check()
+        item = self.item(receipt, "live-settings")
+        self.assertEqual(item["result"], "pass", item["note"])
+        self.assertEqual(item["observed"]["database"], "state.db")
+        self.assertEqual(item["observed"]["defaultTuiAgent"], "claude")
+        self.assertEqual(item["observed"]["disabledTuiAgents"], [])
+        self.assertNotIn("decoy", json.dumps(item["observed"]))
+        self.assertNotIn("decoy", item["note"])
+        self.assertNotIn("decoy", json.dumps(receipt))
+        self.assertNotIn(
+            "decoy", json.dumps(self.ledger_records(kind="preflight")[0])
+        )
+        self.assertNotIn(
+            "state.pre-migration.db",
+            [probe["database"] for probe in item["observed"]["database_probes"]],
+        )
+        self.assertTrue(receipt["blocking"]["allowed"])
+
+        two_profile = self.root / "two-real-profile"
+        make_state_database(two_profile, name="first.db")
+        make_state_database(
+            two_profile,
+            name="state.pre-migration.db",
+            payload=json.dumps({
+                "defaultTuiAgent": "decoy-agent",
+                "disabledTuiAgents": ["decoy"],
+            }),
+        )
+        make_state_database(two_profile, name="second.db")
+        two_receipt = self.check(runner=settings_runner(two_profile))
+        item = self.item(two_receipt, "live-settings")
+        self.assertEqual(item["result"], "fail")
+        self.assertIn("found 2", item["note"])
+        self.assertIn("first.db", item["note"])
+        self.assertIn("second.db", item["note"])
+        self.assertNotIn("decoy", json.dumps(two_receipt))
 
     def test_zero_or_two_usable_databases_stop_the_dispatch(self):
         empty_profile = self.root / "empty-profile"
@@ -836,8 +889,8 @@ class LiveSettingsTests(PreflightTestCase):
             if item["id"] == "live-settings"
         )
         verification = item["observed"]["schema_verification"]
-        self.assertIn("1.4.304", verification["source"])
-        self.assertEqual(verification["verified_at"], "2026-12-11")
+        self.assertIn("1.4.316", verification["source"])
+        self.assertEqual(verification["verified_at"], "2026-12-21")
         self.assertIn("version-scoped", verification["scope"])
         self.assertIn("version-scoped", item["note"])
 
@@ -907,7 +960,10 @@ class MultipleProfileDatabaseTests(PreflightTestCase):
         for ignored in ("orca-github-cache.db", "state.db"):
             self.assertFalse(probes[ignored]["usable"], ignored)
             self.assertIn("profile_state_documents", probes[ignored]["reason"])
-        self.assertIn("2 other non-backup candidate(s) were probed and rejected", item["note"])
+        self.assertIn(
+            "2 other non-backup, non-pre-migration candidate(s) were probed and rejected",
+            item["note"],
+        )
         self.assertTrue(receipt["blocking"]["allowed"])
 
     def test_no_usable_state_database_names_every_candidate_and_reason(self):
