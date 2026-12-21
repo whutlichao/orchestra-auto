@@ -132,8 +132,8 @@ OBSERVATIONS = ("review-exemption-recheck", "dashboard-backfill", "inbox-health"
 #: and guide recorded here; a different Orca version may differ, so a read that does not
 #: match fails and reports instead of guessing or falling back.
 LIVE_SETTINGS_VERIFICATION = {
-    "source": "Orca CLI 1.4.304 on macOS",
-    "verified_at": "2026-12-11",
+    "source": "Orca CLI 1.4.316 on macOS",
+    "verified_at": "2026-12-21",
     "scope": "version-scoped; verify against the current CLI and guide before reuse",
 }
 #: The documented settings table. The read below spells it literally so no identifier is
@@ -141,6 +141,9 @@ LIVE_SETTINGS_VERIFICATION = {
 LIVE_SETTINGS_TABLE = "profile_state_documents"
 LIVE_SETTINGS_DOMAIN = "settings"
 LIVE_SETTINGS_FIELDS = ("defaultTuiAgent", "disabledTuiAgents")
+#: Orca keeps rotated backups and migration snapshots beside the live state database. Both
+#: can carry the settings schema, so the filename must exclude them before the schema probe.
+LIVE_SETTINGS_SNAPSHOT_MARKERS = (".backup.", ".pre-migration.")
 NO_FALLBACK_NOTE = (
     "no fallback source (orca-data.json, backups, exports or skill text) is used"
 )
@@ -748,7 +751,9 @@ def _check_live_settings(runner):
     try:
         candidates = sorted(
             path for path in profile_dir.iterdir()
-            if path.is_file() and path.name.endswith(".db") and ".backup." not in path.name
+            if path.is_file() and path.name.endswith(".db")
+            and not any(marker in path.name
+                        for marker in LIVE_SETTINGS_SNAPSHOT_MARKERS)
         )
     except OSError as error:
         return _item(
@@ -757,9 +762,10 @@ def _check_live_settings(runner):
         )
     observed["profile_directory"] = str(profile_dir)
     # A profile directory holds unrelated SQLite files (caches, a not-yet-created store),
-    # so the file count proves nothing. Probe each non-backup candidate read-only and keep
-    # only the one whose schema answers with exactly one usable settings document. The
-    # filename is never a rule; a candidate that cannot be opened is simply not usable.
+    # so the file count proves nothing. Probe each candidate that is neither a backup nor a
+    # migration snapshot read-only and keep only the one whose schema answers with exactly
+    # one usable settings document. The filename is never a rule beyond those snapshots; a
+    # candidate that cannot be opened is simply not usable.
     probes = []
     usable = []
     for candidate in candidates:
@@ -777,11 +783,12 @@ def _check_live_settings(runner):
     if len(usable) != 1:
         detail = "; ".join(
             f"{probe['database']}: {probe['reason']}" for probe in probes
-        ) or "no non-backup .db file in the profile directory"
+        ) or "no non-backup, non-pre-migration .db file in the profile directory"
         return _item(
             "live-settings", "fail", command, observed,
             f"expected exactly one usable state database, found {len(usable)} among "
-            f"{len(candidates)} non-backup candidates; {detail}; " + NO_FALLBACK_NOTE,
+            f"{len(candidates)} non-backup, non-pre-migration candidates; {detail}; "
+            + NO_FALLBACK_NOTE,
         )
     database, values = usable[0]
     observed["database"] = database.name
@@ -789,13 +796,14 @@ def _check_live_settings(runner):
     observed.update(values)
     others = len(candidates) - 1
     rejected = (
-        f"{others} other non-backup candidate(s) were probed and rejected"
-        if others else "no other non-backup candidate was present"
+        f"{others} other non-backup, non-pre-migration candidate(s) were probed and rejected"
+        if others else "no other non-backup, non-pre-migration candidate was present"
     )
     return _item(
         "live-settings", "pass", command, observed,
-        "read defaultTuiAgent and disabledTuiAgents from the single non-backup state "
-        "database whose schema exposes one settings document; " + rejected
+        "read defaultTuiAgent and disabledTuiAgents from the single non-backup, "
+        "non-pre-migration state database whose schema exposes one settings document; "
+        + rejected
         + "; the schema verification is version-scoped",
         evidence,
     )
