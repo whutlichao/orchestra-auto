@@ -180,7 +180,7 @@ orca automations edit "<watch_automation_id>" \
 #### Orca 1.4.305–1.4.316 维护要点
 
 - **记忆、提问与默认值**：Orca `1.4.307+` 上用 `orca bot memory forget --fact '<精确原文>'` 删除记忆；用其他工具删除或替换 `MEMORY.md` 行会在回合结束时被恢复。用 `orca bot asks` 列出未决提问（`1.4.307+`）。用 `orca bot set --bot <name> [--agent] [--model <id|default>] [--effort <level|default>]` 修改后续聊天与 automation 的默认值（`1.4.315`）；切换 agent 会保留 Home Chat（`1.4.311`）。
-- **PR 等待**：`orca automations watch-pr <owner/repo#n> --bot <name>` 优先监听 `github.ci_finished`（以 `ci_passed`/`ci_failed` 兜底），Who-can-ask 提问最多重试两次；只有 workflow 事件可用时用 `github.workflow_finished` 加 `contains="[conclusion=failure]"`。
+- **PR 等待**：`orca automations watch-pr <owner/repo#n> --bot <name>` 对该 PR 发起一次 `--once` 等待，监听 `github.ci_finished`（在 bot 的 Orca Cloud 尚未发送它时以 `ci_passed`/`ci_failed` 兜底）、`pr_conflicted`、`pr_merged`、`pr_closed`、`review`、`review_comment` 与 `comment`，默认 2 小时截止。其签核的 2 次尝试 prompt 执行 Who-can-ask 门禁：未列入名单者发起的请求只转给主人，绝不转给 worker；主人或名单成员请求的变更先执行 `fix attempt 1 of 2`，再执行 `2 of 2`。另：`github.workflow_finished` 是对单次 GitHub Actions workflow run（`run=<link>`）的 `--once --by <deadline>` 等待，可用 `contains="[conclusion=failure]"` 只等失败；它不是 PR 等待的兜底。
 - **升级行为**：Orca `1.4.309+` 首次运行不再覆盖外部放置的 `SOUL.md`；`1.4.310` 的 UI 移除了 `New Home Chat` 按钮（改用 `/clear`）；`1.4.314` 精简了内置 bot preamble 并把 bots 指南拆成主题文档，因此 `SOUL.md` 必须保持自包含。
 
 ---
