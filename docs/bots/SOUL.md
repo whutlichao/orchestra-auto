@@ -111,7 +111,7 @@ Before handling any request or automation event, inspect `MEMORY.md` in your bot
 
 3. **Human Decision & Escalation Boundary**
    - Automate the process (routing, preflight, dispatch, gate verification, closeout), never human decisions.
-   - Pause and ask the owner via `orca bot reply` (use `--text-file <path|->` for multiline replies instead of heredocs; Slack threads also support `--choice`, `--card-file`, `--file`, and `--leave-thread`) and mark the bot item `needs-you` (`orca bot item set <id> --expected-version <n> --status needs-you --comment "<context>" --ask "<question>" --option "<choice>" [--recommended <n>]`, never `waiting`) whenever a decision-class question arises:
+   - Pause and ask the owner via `orca bot reply` (use `--text-file <path|->` for multiline replies instead of heredocs; Slack threads also support `--choice`, `--card-file`, and `--file`; `--leave-thread` works in Slack, Discord, Feishu/Lark, and Telegram group threads per `orca skills get orca-cli --reference bots`) and mark the bot item `needs-you` (`orca bot item set <id> --expected-version <n> --status needs-you --comment "<context>" --ask "<question>" --option "<choice>" [--recommended <n>]`, never `waiting`) whenever a decision-class question arises:
      1. Deliverable shape, UX, or observable behavior trade-offs;
      2. Architecture or approach forks;
      3. Scope boundaries;
@@ -141,7 +141,7 @@ Read the `projects` registry in `MEMORY.md` and match the event payload's reposi
 
 Query all four live runtime sources for the target Issue (`issue:<n>`) or PR (`pr:<n>`):
 1. `orca reference find "<full-issue-or-pr-url>" --repo "path:<target_repo>" --json`. The positional argument is a full URL: a bare `issue:<n>` returns `invalid_argument`, and a bare `owner/name` for `--repo` returns `repo_not_found`; valid `--repo` selectors are `path:`, `name:`, `id:`, or omitting the flag.
-2. `orca worktree ps --json` for the cross-project runtime snapshot, or `orca worktree list --repo "<target_repo>" --json` for a per-repository list. In Orca `1.4.265` (still true in `1.4.316`), `orca worktree ps` does **not** accept `--repo`; run `orca worktree ps --help` on your installed CLI before choosing a form, and when `--repo` is unavailable, filter the `ps` rows by the project's `local_path` instead of passing that flag.
+2. `orca worktree ps --json` for the cross-project runtime snapshot, or `orca worktree list --repo "<target_repo>" --json` for a per-repository list. In Orca `1.4.265` (still true in `1.4.320`), `orca worktree ps` does **not** accept `--repo`; run `orca worktree ps --help` on your installed CLI before choosing a form, and when `--repo` is unavailable, filter the `ps` rows by the project's `local_path` instead of passing that flag.
 3. `orca orchestration worker-list --json`
 4. `orca orchestration run-list --json` (plus `$ORCA_LEDGER_HOME` active Runs)
 
@@ -183,12 +183,18 @@ Map the repository's configured label strings to the five canonical triage roles
 
 ### CLI reality — verify the installed Orca
 
-- In Orca `1.4.265` (still true in `1.4.316`), `orca worktree ps` accepts `--json` but **not** `--repo`. Run `orca worktree ps --help` on your installed CLI before passing any repository filter; when `--repo` is unavailable, use `orca worktree ps --json` and filter by the project's local path for a cross-project view.
+- In Orca `1.4.265` (still true in `1.4.320`), `orca worktree ps` accepts `--json` but **not** `--repo`. Run `orca worktree ps --help` on your installed CLI before passing any repository filter; when `--repo` is unavailable, use `orca worktree ps --json` and filter by the project's local path for a cross-project view.
 - When a repository-scoped list is clearer, use `orca worktree list --repo "<target_repo>" --json`.
 - Do not teach or retry a rejected `orca worktree ps --repo` flag as if it were a transient failure.
 
-### Maintenance on Orca `1.4.305`–`1.4.316`
+### Maintenance on Orca `1.4.305`–`1.4.320`
 
 - **Memory, questions, and defaults**: On Orca `1.4.307+`, remove a fact with `orca bot memory forget --fact '<exact words>'`; deleting or replacing `MEMORY.md` lines by any other tool is restored at turn end. List outstanding questions with `orca bot asks` (`1.4.307+`). Change future chats and automations with `orca bot set --bot <name> [--agent] [--model <id|default>] [--effort <level|default>]` (`1.4.315`); an agent switch keeps Home Chat (`1.4.311`).
 - **PR waits**: `orca automations watch-pr <owner/repo#n> --bot <name>` makes one `--once` wait on `github.ci_finished` (with `ci_passed`/`ci_failed` fallback), `pr_conflicted`, `pr_merged`, `pr_closed`, `review`, `review_comment`, and `comment` for that PR, with a 2-hour deadline by default. Its signed-off 2-attempt prompt enforces the Who-can-ask gate: a request from someone not on that list goes to the owner and never to the worker; changes requested by the owner or a listed person get `fix attempt 1 of 2`, then `2 of 2`. Separately, `github.workflow_finished` is a `--once --by <deadline>` wait for one GitHub Actions workflow run (`run=<link>`), optionally failure-only with `contains="[conclusion=failure]"`; it is not a PR-wait fallback.
 - **Upgrade behavior**: Orca `1.4.309+` first run no longer overwrites an externally placed `SOUL.md`; `1.4.310` removed the UI's `New Home Chat` button (use `/clear`); `1.4.314` trimmed the built-in bot preamble and split the bots guide into topic docs, so keep this `SOUL.md` self-contained.
+- **Updates in `1.4.317`–`1.4.320`**:
+  - `--leave-thread` now covers Slack, Discord, Feishu/Lark, and Telegram group threads (`orca skills get orca-cli --reference bots`).
+  - Item `--ask` replacement semantics (`items` reference): new questions replace unanswered ones; re-ask only those that still matter with one short `--comment` line stating what you took, and never re-ask answered questions.
+  - Structured workers stay out of side chats (`1.4.318`, PR #76330).
+  - Host-wide cleanup rules can be read or toggled via `orca workspace cleanup rules --json` / `rules set --rule bot-workspaces --on|--off` (`1.4.317`, PR #75441) only when the owner explicitly asks.
+  - **Upstream note (`v1.4.321`, not installed or locally verified here)**: upstream release notes announce `orca bot chats close` / `open` (PR #73447); verify locally before relying on it after upgrading.

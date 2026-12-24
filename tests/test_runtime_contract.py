@@ -836,6 +836,158 @@ class MessagingVersionAdaptationTests(unittest.TestCase):
                 self.assertIn(["orca", "orchestration", "check", "--help"], runner.calls)
                 self.assertIn(["orca", "orchestration", "inbox", "--help"], runner.calls)
 
+    def test_live_1_4_320_guide_and_help_wording_pass_without_human_override(self):
+        """Captured Orca 1.4.320 guide/help phrasing must satisfy _check_messaging directly."""
+        import importlib.util
+        import json
+        from unittest.mock import patch
+
+        guide_1_4_320 = (
+            "- If `worker-start` fails with a `failedStage`, do not rerun it; load\n"
+            "  `references/recovery-and-cleanup.md`. Without a `failedStage` (such as\n"
+            "  `runtime_unavailable`), do only what the CLI prints, including a rerun it\n"
+            "  asks for.\n"
+            "\n"
+            "## When Orca wakes you\n"
+            "\n"
+            "- In a chat, each message arrives whole as its own message: act on it. A wake\n"
+            "  that names a `check` command (a terminal, or one message too large for a chat\n"
+            "  message) means run that command. Answer a `question` with\n"
+            "  `ORCA orchestration reply --id <message_id> --body '<answer>'` when the answer\n"
+            "  follows from the task or the user's instructions; otherwise ask the user first.\n"
+            "  While you ask the user, keep the worker (the question's `from`) waiting with\n"
+            "  `ORCA orchestration send --to dispatch:<dispatch_id> --thread-id <message_id> --subject 'Asking the user' --body '<what you asked>'`.\n"
+            "- An `escalation` with `stopReason` means the worker stopped without\n"
+            "  `worker_done`: for `lost`, inspect `worker-show` first — the original agent\n"
+            "  may still be running, and `unverifiable` liveness does not authorize sending\n"
+            "  mail or retrying (report the uncertainty instead); for `exited`, process exit\n"
+            "  is confirmed — stop if needed, then retry it or tell the user; for other stop\n"
+            "  reasons, steer it with `send`, stop and retry it, or tell the user.\n"
+            "- A `worker_done` settles its Task; never mark a reported failure completed.\n"
+            "- When every worker has settled, report to the user per Task: outcome,\n"
+            "  evidence, open blockers.\n"
+            "- Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`\n"
+            "  shows mail `check` already handled.\n"
+            "\n"
+            "Finished workers close on their own unless `worker-list` gives one a `next`; follow\n"
+            "it. Kept-open workers, including new-workspace ones, stay open for the user.\n"
+            "A closing worker also closes the setup terminal and startup tabs its start opened,\n"
+            "and terminals it created without `--keep-open` (workers started before this version,\n"
+            "or on a legacy paired host, have none); a failed setup stays open.\n"
+            "`send` reopens a closed worker when you need it again.\n"
+            "Start a worker in your workspace with `--keep-open` when the user will keep using\n"
+            "its chat after it reports: they want to watch it or talk to it. To keep one already\n"
+            "started, run\n"
+            "`ORCA orchestration worker-keep-open --dispatch <dispatch_id>`.\n"
+        )
+        check_help_1_4_320 = (
+            "orca orchestration check\n"
+            "\n"
+            "Usage: orca orchestration check [--terminal <handle>] [--run <run_id>] [--ack <delivery_id>] [--unread | --peek | --all] [--types <type,...>] [--format] [--wait] [--timeout-ms <n>] [--retry-request <id>] [--json]\n"
+            "  default: return the bound Run's oldest unread FIFO batch and mark it handled.\n"
+            "  --ack: optional; acknowledges a batch from an older Orca that does not mark it.\n"
+            "  --peek: return only unread messages without marking them read.\n"
+            "  --all: return recent messages for the handle; does not mark read.\n"
+            "  --wait: block until a matching message arrives or --timeout-ms expires.\n"
+            "          Emits JSON keepalive lines to stderr every 15s so the caller can\n"
+            "          tell the process is alive. `_keepalive` is unrelated to heartbeat\n"
+            "          messages; `_heartbeat` remains as a deprecated compatibility alias.\n"
+            "          Filter with `jq \"select(._keepalive|not)\"` when merging streams.\n"
+            "\n"
+            "Options:\n"
+            "  --retry-request <id>  Reissue an earlier request by its ID; replays its result instead of repeating it\n"
+            "Notes:\n"
+            "  A consuming check marks the batch it returns as handled, so the next check returns newer mail; no --ack is needed. "
+            "If a check response was lost, rerun it with the --retry-request it printed to get the same batch. "
+            "To find mail after losing context, run orca orchestration inbox --terminal <mailbox> --limit <n> --full and name the mailbox: "
+            "run:<run_id> for a coordinator's bound Run, or dispatch:<dispatch_id> for a worker, including mail it read before it bound a helper Run.\n"
+        )
+        inbox_help_1_4_320 = (
+            "orca orchestration inbox\n"
+            "\n"
+            "Usage: orca orchestration inbox [--limit <n>] [--terminal <handle>] [--run <run_id>] [--full] [--json]\n"
+            "\n"
+            "Options:\n"
+            "  --pairing-code <code>  Run against a remote Orca server using an orca://pair?... code\n"
+            "  --environment <selector> Run against a saved paired Orca server (id or name), a WSL host it relays (the `relayed-wsl:` selector `orca host list --include-wsl` prints), or `local` for this machine's own Orca over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them\n"
+            "  --limit <n>            Maximum number of rows to return\n"
+            "  --terminal <handle>  Runtime-issued terminal handle\n"
+            "  --run\n"
+            "  --full                 Print the full record Orca returned instead of the concise view\n"
+            "\n"
+            "Notes:\n"
+            "  Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.\n"
+            "  With --json, result.messages[] uses from and optional to. The from field omits the dispatch: prefix. With --full --json, read from_handle and optional to_handle for the original handles.\n"
+            "  Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.\n"
+        )
+        worker_start_help_1_4_320 = (
+            "  New worktrees use agent-first creation; without --setup, setup runs only when "
+            "the project runs it by default, and setup that includes shared orca.yaml commands "
+            "is skipped until they are approved for the repository (approve them in Orca or "
+            "pass --setup run). Repository start-immediately runs setup beside the agent; "
+            "wait-for-setup gates agent readiness and task input.\n"
+        )
+        worker_release_help_1_4_320 = (
+            "  Clears a Keep open the user chose in the app only when Orca confirms that the "
+            "worker's process exited and its worktree was deleted; otherwise the worker stays kept.\n"
+        )
+
+        self.assertIn(
+            "setup that includes shared orca.yaml commands is skipped until they are "
+            "approved for the repository (approve them in Orca or pass --setup run).",
+            worker_start_help_1_4_320,
+        )
+        self.assertIn(
+            "Clears a Keep open the user chose in the app only when Orca confirms that the "
+            "worker's process exited and its worktree was deleted; otherwise the worker stays kept.",
+            worker_release_help_1_4_320,
+        )
+
+        class Runner:
+            def __init__(self):
+                self.calls = []
+
+            def run(self, argv, timeout=None):
+                self.calls.append(list(argv))
+                outputs = {
+                    ("--version",): "1.4.320\n",
+                    ("skills", "get", "orchestration", "--environment", "local"): guide_1_4_320,
+                    ("orchestration", "check", "--help"): check_help_1_4_320,
+                    ("orchestration", "inbox", "--help"): inbox_help_1_4_320,
+                    ("status", "--json", "--environment", "local"): json.dumps({
+                        "ok": True,
+                        "result": {"caller": {"orcaSessionId": "session-14320", "live": True}},
+                    }),
+                }
+                value = outputs.get(tuple(argv[1:]))
+                return {"returncode": 0 if value is not None else 1,
+                        "stdout": value or "", "stderr": ""}
+
+        migration = {"legacy_migration_complete": True, "migration_evidence_ref": "native"}
+        for package in PACKAGES:
+            spec = importlib.util.spec_from_file_location(
+                "contract_1_4_320", ROOT / "skills" / package / "scripts" / "preflight.py"
+            )
+            assert spec is not None and spec.loader is not None
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            runner = Runner()
+            env = {
+                "ORCA_STRUCTURED_SESSION": "1",
+                "ORCA_AGENT_SESSION_ID": "session-14320",
+                "ORCA_ENVIRONMENT": "paired-remote",
+            }
+            with self.subTest(package=package), patch.dict(os.environ, env, clear=True):
+                item = module._check_messaging({"messaging": migration}, runner)
+                self.assertEqual(item["result"], "pass", item["note"])
+                self.assertEqual(item["observed"]["semantic_basis"], "documented_contract")
+                self.assertEqual(item["observed"]["session_source"], "live_structured_chat")
+                self.assertEqual(item["observed"]["version"], "1.4.320")
+                self.assertIn(["orca", "--version"], runner.calls)
+                self.assertIn(["orca", "status", "--json", "--environment", "local"], runner.calls)
+                self.assertIn(["orca", "orchestration", "check", "--help"], runner.calls)
+                self.assertIn(["orca", "orchestration", "inbox", "--help"], runner.calls)
+
     def test_local_environment_flag_injected_only_when_remote_env_is_set(self):
         """Scripts must pin --environment local only when ORCA_ENVIRONMENT/ORCA_PAIRING_CODE is non-empty."""
         import importlib.util

@@ -163,25 +163,26 @@ orca automations edit "<watch_automation_id>" \
 ### 3.6 运行态防冲突与动态标签
 
 1. **先解析项目**：用事件的 `owner/name` 匹配唯一 `projects` 项；未注册仓库只通知、不派发。
-2. **四源运行态强去重**：对任何 Issue 或 PR 派活前，运行 `orca reference find "<完整 issue/PR URL>" --repo "path:<target_repo>" --json`（裸 `issue:<n>` 会返回 `invalid_argument`，`--repo` 传裸 `owner/name` 会返回 `repo_not_found`；合法选择器为 `path:`、`name:`、`id:` 或省略），再查 worktree 运行态、`orca orchestration worker-list`、`orca orchestration run-list` 与 `$ORCA_LEDGER_HOME`。实测 Orca `1.4.265`（在 `1.4.316` 仍如此）的 `orca worktree ps` 不支持 `--repo`；先对当前安装的 CLI 运行 `orca worktree ps --help`，若 `--repo` 不可用，跨项目视图用 `orca worktree ps --json`，单仓列表用 `orca worktree list --repo "<target_repo>" --json`。
+2. **四源运行态强去重**：对任何 Issue 或 PR 派活前，运行 `orca reference find "<完整 issue/PR URL>" --repo "path:<target_repo>" --json`（裸 `issue:<n>` 会返回 `invalid_argument`，`--repo` 传裸 `owner/name` 会返回 `repo_not_found`；合法选择器为 `path:`、`name:`、`id:` 或省略），再查 worktree 运行态、`orca orchestration worker-list`、`orca orchestration run-list` 与 `$ORCA_LEDGER_HOME`。实测 Orca `1.4.265`（在 `1.4.320` 仍如此）的 `orca worktree ps` 不支持 `--repo`；先对当前安装的 CLI 运行 `orca worktree ps --help`，若 `--repo` 不可用，跨项目视图用 `orca worktree ps --json`，单仓列表用 `orca worktree list --repo "<target_repo>" --json`。
 3. **动态读取 `triage-labels.md`**：读取已解析项目的 `triage_labels_file` 与 `docs/agents/issue-tracker.md`，不得套用另一个仓库的标签名。
 
 若已有活跃 worktree、受监督 worker 或 `implement-spec` 父级 Run 正在处理该票，只用 `orca bot item set --id <id> --status waiting --note "..."` 关联并观测，**绝不拉起第二个重复 worker**。
 
-#### Bot 事项状态流转与 Orca 1.4.277–1.4.316 新参数
+#### Bot 事项状态流转与 Orca 1.4.277–1.4.320 新参数
 
-- **`needs-you`**：等待主人拍板（`orca bot item set <id> --expected-version <n> --status needs-you --comment "<背景>" --ask "<问题>" --option "<选项>" [--recommended <n>]`）；主人回复后事项会自动回到 `in-progress`。
+- **`needs-you`**：等待主人拍板（`orca bot item set <id> --expected-version <n> --status needs-you --comment "<背景>" --ask "<问题>" --option "<选项>" [--recommended <n>]`）；主人回复后事项会自动回到 `in-progress`。新 `--ask` 提问会替换未回答的旧提问，只重提仍重要且未回答的，并附简短 `--comment` 说明已采纳内容（绝不重提已回答问题）。
 - **`waiting`**：仅用于没有自己 worker 在做的外部等待（如无人看管的 CI、部署、同事评审或反冲突观测外部已有 Run），且必须传 `--note "<唤醒依据>"`（不超过 200 字符）。反冲突复用外部已有 Run 时保持 `waiting`，勿用 `orca bot item link` 自建状态把 `waiting` 覆盖为 `in-progress`。
 - **`in-progress`**：自己启动的 worker（含 reviewer）正在推进；`worker-start --item <n>` 与 `orca bot item link` 会自动把自己的事项置回 `in-progress`（除非仍有未回答的 `--ask` 使其留在 `needs-you`）。
 - **乐观锁与事项生命周期（`1.4.304`）**：在 `orca bot item set` 与 `orca bot item reassign` 中传入 `orca bot item show` 返回的 `--expected-version <n>`，防止多事件并发唤醒时覆盖写；用 `orca bot item comment <id> --text-file <path> [--file <path>]...` 可直接在事项中附带日志或截图；用 `orca bot item reassign <id> --to <bot:<name>|owner>` 转交未关闭事项（不可转给 worker）；`orca bot item cancel <id> --reason "<原因>"` 在仍关联未关闭 PR、活跃 worker 或有效等待时会拒绝取消，仅当确有意放弃时显式传 `--force`。
-- **回复文件、Slack 富交互与连接器（`1.4.304`）**：多行回复优先用 `orca bot reply --text-file <path|->` 替代 shell heredoc；Slack 线程还支持 `--choice <label>`、`--card-file <path|->`、`--file <path>` 与 `--leave-thread`；`orca bot connectors --offer <slack|linear|github|google|webhook>` 新增 `webhook`。
+- **回复文件、群线程富交互与连接器（`1.4.304`–`1.4.320`）**：多行回复优先用 `orca bot reply --text-file <path|->` 替代 shell heredoc；Slack 线程还支持 `--choice <label>`、`--card-file <path|->` 与 `--file <path>`。`--leave-thread` 已从仅 Slack 扩展至 Slack、Discord、Feishu/Lark 与 Telegram 群线程（见 `orca skills get orca-cli --reference bots`）。`orca bot connectors --offer <slack|linear|github|google|webhook>` 包含 `webhook`。
 - **`orca automations watch-pr` 与 `worker-start --for <message_id>`**：可用 `orca automations watch-pr <owner/repo#n> --bot <name> [--by <time> | --for <length>]` 为单个 PR 设一次性事件等待（`github.ci_finished`、`pr_conflicted`、`pr_merged`、`pr_closed`、`review`、`review_comment`、`comment`）；用 `worker-start --for <message_id>`（或 `send --to dispatch:<id> --for <message_id>`）可将 worker 关联到它所应答的提问消息。
 
-#### Orca 1.4.305–1.4.316 维护要点
+#### Orca 1.4.305–1.4.320 维护要点
 
 - **记忆、提问与默认值**：Orca `1.4.307+` 上用 `orca bot memory forget --fact '<精确原文>'` 删除记忆；用其他工具删除或替换 `MEMORY.md` 行会在回合结束时被恢复。用 `orca bot asks` 列出未决提问（`1.4.307+`）。用 `orca bot set --bot <name> [--agent] [--model <id|default>] [--effort <level|default>]` 修改后续聊天与 automation 的默认值（`1.4.315`）；切换 agent 会保留 Home Chat（`1.4.311`）。
 - **PR 等待**：`orca automations watch-pr <owner/repo#n> --bot <name>` 对该 PR 发起一次 `--once` 等待，监听 `github.ci_finished`（在 bot 的 Orca Cloud 尚未发送它时以 `ci_passed`/`ci_failed` 兜底）、`pr_conflicted`、`pr_merged`、`pr_closed`、`review`、`review_comment` 与 `comment`，默认 2 小时截止。其签核的 2 次尝试 prompt 执行 Who-can-ask 门禁：未列入名单者发起的请求只转给主人，绝不转给 worker；主人或名单成员请求的变更先执行 `fix attempt 1 of 2`，再执行 `2 of 2`。另：`github.workflow_finished` 是对单次 GitHub Actions workflow run（`run=<link>`）的 `--once --by <deadline>` 等待，可用 `contains="[conclusion=failure]"` 只等失败；它不是 PR 等待的兜底。
 - **升级行为**：Orca `1.4.309+` 首次运行不再覆盖外部放置的 `SOUL.md`；`1.4.310` 的 UI 移除了 `New Home Chat` 按钮（改用 `/clear`）；`1.4.314` 精简了内置 bot preamble 并把 bots 指南拆成主题文档，因此 `SOUL.md` 必须保持自包含。
+- **`1.4.317`–`1.4.320` 更新**：结构化 worker 不进入 side chats（`1.4.318`，PR #76330）；仅在主人明确要求时，才通过 `orca workspace cleanup rules --json` / `rules set --rule bot-workspaces --on|--off` 读取或切换主机级自动清理规则（`1.4.317`，PR #75441）。注：upstream `v1.4.321` 已发布 `orca bot chats close/open`（PR #73447），本机尚未安装或实测验证。
 
 ---
 
