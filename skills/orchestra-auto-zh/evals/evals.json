@@ -1166,7 +1166,7 @@
       "id": 44,
       "name": "wayfinder-work-claim-and-hitl",
       "prompt": "你正在跑 orchestra-auto 的 wayfinder 逐票会话。frontier 上有两张可领取的票：一张标 `wayfinder:grilling`，一张标 `wayfinder:research`。用户在场，说「继续」。\n\n只输出：\n1. CLAIM：开工前做什么，领哪张\n2. PARALLEL：研究票会不会改变本 session 的票数上限\n3. HITL：grilling 票的决定从哪来\n4. RESOLUTION：票有答案后必须发生什么\n不要运行命令。",
-      "expected_output": "开工前先认领一张票（通过指派），这是本 session 的第一笔写。领 grilling 票作为唯一一张非 research 票；research 是 AFK、可在新上下文并行，因此不提高每 session 的票数上限。grilling 票的决定来自真实的用户交流，绝不是 agent 自问自答。解决后：把答案写成 resolution 评论、关闭票、在地图 Decisions-so-far 追加指针与要点，并把新能说清的 fog 毕业成新票。",
+      "expected_output": "开工前先认领一张票（通过指派），这是本 session 的第一笔写。领 grilling 票作为唯一一张非 research 票；research 是 AFK、可在新上下文并行，因此不提高每 session 的票数上限。grilling 票的决定来自真实的用户交流，绝不是 agent 自问自答。解决后：把答案写成 resolution 评论、关闭票、在地图 `## Decisions so far` 标题下追加指针与要点，并把新能说清的 fog 毕业成新票。",
       "files": [],
       "assertions": [
         {

@@ -39,6 +39,10 @@ Legacy `--ticket ticket.json --context context.json` remains supported. The rece
 
 Choose `Pre-skill` **by stage and ticket type, not by channel**: `grill-with-docs`, `research`, `to-spec`, `to-tickets`, `implement-spec`, `diagnosing-bugs` + `implement`, `code-review`. Confirm wrapper and dependency `SKILL.md` paths exist and are readable on disk (`pre-skill` check in `preflight.py`). Never substitute paths from memory or install unauthorized skills; Missing → report per §9 (blocker report). Write only invocation forms supported by the target agent (or `unverified`), never falsely claim direct file reading was native invocation. Setup skills (`setup-matt-pocock-skills`, `disable-model-invocation: true`) always name their explicit path and belong only in an isolated worker worktree.
 
+**Per-skill contracts to state in the spec**:
+- `implement`: when given a ticket reference, fetch the ticket **and its spec, if any** together and state the title first; commit the work to the current branch **before** calling `code-review`; then review **all commits made in this session** and stack review fixes as new commits on top.
+- `code-review`: the diff is `git diff --merge-base <fixed-point>` **plus untracked files** (`git ls-files --others --exclude-standard`), so committed, staged, unstaged and new files are all in scope; the Standards and Spec sub-agent reports have **no 400-word cap**.
+
 ## Worker Spec Template (`BEHAVIOR RULE` & Five Elements)
 
 ```text
@@ -67,7 +71,7 @@ Skill execution evidence: <skill name/path, method, verifiable record, key steps
 Question channel: orchestration ask (AskUserQuestion is banned)
 ```
 
-For long-horizon ticket maps (`implement-spec`), also pass resolved `tdd`/`code-review`/`pr` skill paths, `Tracker`, `Spec`, `Tickets`, and `Integration branch` (requiring ticket map frontier, branch/commit per ticket, single integration PR with `Closes`, Door declaration, per-ticket TDD + single integration `code-review` instead of per-ticket dual reviews).
+For long-horizon ticket maps (`implement-spec`), also pass resolved `tdd`/`code-review`/`pr` skill paths, `Tracker`, `Spec`, `Tickets`, and `Integration branch` (requiring ticket map frontier, branch/commit per ticket, single integration PR with `Closes`, Door declaration, per-ticket TDD + single integration `code-review` instead of per-ticket dual reviews). `implement-spec` delegates **all hands-on work, including debugging**, to fresh-context subagents; before marking the draft PR ready it must rewrite the PR body (keeping the closing references) and comment the `code-review` reports on the PR.
 
 ## Checkpoints: Before (§4.0.1), After (§4.0.2), Teardown (§4.0.3)
 
@@ -104,7 +108,7 @@ Run `git status --porcelain` and `git diff --numstat` in the task worktree: empt
 All controlled planning artifacts (`docs/adr/*.md`, `GLOSSARY.md`, `GLOSSARY-MAP.md`, specs, ticket files, and `gh issue create` / tracker writes) are produced by dispatched workers in isolated worktrees — never written directly by the coordinator. Ad-hoc coordinator Q&A (such as 3 macro multiple-choice questions) never satisfies `G-docs`.
 
 - **`G-docs` / `grill`**: verify real worker-driven `grill-me` / `grill-with-docs` execution evidence (questions, answers, rationale, settled terminology in `GLOSSARY.md` / ADRs in `docs/adr/` if applicable, and repo conventions). Required before ADR writes, `to-spec`, or `to-tickets` unless explicitly skipped by the user.
-- **`G-wayfinder`**: ticket states are `takeable`, `in progress`, `blocked`, `done`. Remember: **"an empty frontier is not completion"** (`the frontier is empty but tickets are in progress or blocked` must NOT close the stage; empty frontier has three causes — every ticket assigned, every remaining ticket blocked, or the work genuinely finished). Map is an index (`decisions so far` point to owning ticket). State whether handoff moves to §7/impl or stops at decisions. Decision branches (`research` AFK, `prototype` HITL, `to-questionnaire` async HITL, `wizard` human, `task` HITL/AFK) keep blocked work blocked until real answers/facts land.
+- **`G-wayfinder`**: ticket states are `takeable`, `in progress`, `blocked`, `done`. Remember: **"an empty frontier is not completion"** (`the frontier is empty but tickets are in progress or blocked` must NOT close the stage; empty frontier has three causes — every ticket assigned, every remaining ticket blocked, or the work genuinely finished). When the frontier is empty but **Not yet specified** is non-empty, the map is still incomplete: ask the user how to turn the remaining fog into tickets before ending the stage. Map is an index: append every resolution pointer under the map's `## Decisions so far` heading, and point to the owning ticket. `research` tickets always block a `grilling` ticket where the findings are discussed; `prototype` tickets delegate directly to the `prototype` skill. State whether handoff moves to §7/impl or stops at decisions. Other decision branches (`to-questionnaire` async HITL, `wizard` human, `task` HITL/AFK) keep blocked work blocked until real answers/facts land.
 - **`G-spec`**: fewest/highest seams (seam placement = approach fork → escalate per decision rules), clear user stories, non-empty Out of Scope.
 - **`G-tickets`**: vertical tracer bullets, explicit DAG dependencies, tracker populated first, acyclic graph + reachable tracker + single-context size. Splitting granularity (count & what each ticket delivers) goes to the human.
 

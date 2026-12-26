@@ -39,6 +39,10 @@ python3 "$PREFLIGHT" check --run-id "$RUN" \
 
 **按阶段与票型选 `前置 skill`，不按通道固定**：`grill-with-docs`、`research`、`to-spec`、`to-tickets`、`implement-spec`、`diagnosing-bugs` + `implement`、`code-review`。落笔前先核实包装层与所有依赖 `SKILL.md` 路径在磁盘可读；缺路径**按 §9 带证据报告**，不从记忆编路径、不私自安装。只写已确认受宿主支持的调用方式（未知写未确认），绝不把直接读文件报成原生调用。`setup-matt-pocock-skills`（`disable-model-invocation: true`）须显式写路径并在隔离 worktree 中运行。
 
+**须写进 spec 的 skill 契约**：
+- `implement`：用户给出票引用时，把该票**连同其 spec（如有）**一起抓取并先报标题；完成后先提交到当前分支，**再**调用 `code-review`；审阅**本 session 的全部 commit**，并把修复作为新 commit 叠在上面。
+- `code-review`：diff 为 `git diff --merge-base <固定点>` **加未跟踪文件**（`git ls-files --others --exclude-standard`），故已提交、已暂存、未暂存与新文件都在范围内；Standards 与 Spec 两个子代理报告**不再有 400 字上限**。
+
 ## Worker Spec 精简模板（`BEHAVIOR RULE` 与五要素）
 
 ```text
@@ -67,7 +71,7 @@ skill 执行证据：<名称、路径、加载方式、可核查记录与关键�
 提问通道：orchestration ask（禁 AskUserQuestion）
 ```
 
-长程票图（`implement-spec`）额外附 `tdd`、`code-review`、`pr` 路径以及 `Tracker`、`Spec`、`Tickets`、`Integration branch`（要求回报图 frontier、逐票 branch/commit、唯一集成 PR 与 `Closes`、Door 声明；采用逐票 TDD + integration branch 一次 `code-review`）。
+长程票图（`implement-spec`）额外附 `tdd`、`code-review`、`pr` 路径以及 `Tracker`、`Spec`、`Tickets`、`Integration branch`（要求回报图 frontier、逐票 branch/commit、唯一集成 PR 与 `Closes`、Door 声明；采用逐票 TDD + integration branch 一次 `code-review`）。`implement-spec` 会把**全部动手工作（含调试）**委派给新上下文 subagent；draft PR 标记 ready 前必须重写 PR body（保留 closing references），并把 `code-review` 报告评论到 PR。
 
 ## 三个检查点：派前（§4.0.1）、派后（§4.0.2）、收尾（§4.0.3）
 
@@ -104,7 +108,7 @@ skill 执行证据：<名称、路径、加载方式、可核查记录与关键�
 所有受控规划产物（`docs/adr/*.md`、`GLOSSARY.md`、`GLOSSARY-MAP.md`、Spec、票据文件与 `gh issue create` / tracker 写入）均由隔离 worktree 中的 worker 产出，协调者绝不直接编写或建票。协调者随口问几个宏观选择题绝不满足 `G-docs`。
 
 - **`G-docs` / `grill`**：核查 worker 驱动的真实 `grill-me` / `grill-with-docs` 执行证据（问题/回答/依据、落地的 `GLOSSARY.md` 术语表与 `docs/adr/` ADR）。任何 ADR 落盘、`to-spec` 或 `to-tickets` 前必过本门，除非用户显式跳过。
-- **`G-wayfinder`**：票据四状态为`可领取`、`处理中`、`阻塞`、`完成`。牢记：**frontier 为空不等于完成**——可能是全部票已分配、剩余均被阻塞或真正做完；`frontier 为空但有票在「处理中」或「阻塞」`时**不得**结束该阶段。决策树只作索引，阐明转向 §7/实施还是止于决策；分支（`research` AFK、`prototype` HITL、`to-questionnaire` 异步、`wizard` 人类、`task`）未落地前被阻塞票保持阻塞。
+- **`G-wayfinder`**：票据四状态为`可领取`、`处理中`、`阻塞`、`完成`。牢记：**frontier 为空不等于完成**——可能是全部票已分配、剩余均被阻塞或真正做完；`frontier 为空但有票在「处理中」或「阻塞」`时**不得**结束该阶段。frontier 为空但 **Not yet specified** 非空时，地图仍未完成：先问用户如何把剩余 fog 转为票据，再结束阶段。决策树只作索引：每条结论指针写在 `## Decisions so far` 标题下，并指向拥有该结论的票据。`research` 票总是阻塞一张讨论其发现的 `grilling` 票；`prototype` 票直接委托 `prototype` skill。阐明转向 §7/实施还是止于决策；其余分支（`to-questionnaire` 异步 HITL、`wizard` 人类、`task` HITL/AFK）未落地前被阻塞票保持阻塞。
 - **`G-spec`**：尽量高/少的接缝（接缝选址属架构分叉，须升级人定）、充分场景、非空 Out of Scope。
 - **`G-tickets`**：纵切 tracer bullets、无环 DAG、先落 tracker、单上下文可消化；拆分粒度方案用“票数 + 每票交付物”给人类拍板。
 

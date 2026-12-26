@@ -10,6 +10,8 @@
 - 无法证明时在台账显式记录降级，转为同一 worktree 内串行实现或回落逐票 Orca worker（默认上限 `3`）。绝不允许两个 implementer 共用同一 worktree。
 - 协调者仅验收这**唯一集成 PR**（正文带规范与各票 `Closes` 链接），不直接进入嵌套 worktree；从各票抽查至少两张票的实测与验收条件，避免只看口头总结。Review 采用逐票 TDD 加 integration branch 一次双轴 `code-review`（不再跑逐票双轴 review）。
 
+`implement-spec` 会把**全部动手工作（含调试）**委派给新上下文 subagent；顶层 worker 只做协调。draft PR 在重写正文（保留 closing references）并把 `code-review` 报告评论到 PR 之前，不得标记 ready。
+
 ## 2. 四级验收彼此独立
 
 严禁将四项进度混为一谈：

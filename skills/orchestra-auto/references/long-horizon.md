@@ -10,6 +10,8 @@ Start **one** coordinator-supervised top-level worker (`--worktree new-top-level
 - If nested isolation fails, degrade explicitly in the ledger to serial implementers inside its own worktree or per-ticket Orca workers (default cap `3`). Two implementers must never share one worktree.
 - The coordinator accepts the single **integration PR** (`Closes` links for spec and tickets), never enters nested worktrees directly, and spot-checks at least two tickets' test/acceptance evidence instead of rubber-stamping a summary. Review model: per-ticket TDD + **one** two-axis `code-review` on the integration branch (do not add per-ticket dual reviews).
 
+`implement-spec` delegates **all hands-on work, including debugging**, to fresh-context subagents; the top-level worker only coordinates. A draft PR is not marked ready until its body has been rewritten (keeping the closing references) and the `code-review` reports have been commented on the PR.
+
 ## 2. Four Separate Acceptance Levels
 
 Report the four completion levels independently — never merge them into one claim:
