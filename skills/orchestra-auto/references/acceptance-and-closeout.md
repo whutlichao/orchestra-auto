@@ -9,7 +9,7 @@
 | Research | Source verification | Primary citations, verified conclusions, limits, endpoint |
 | Design / Wayfinder | `G-docs` / `G-wayfinder` | Settled decisions, glossary/ADRs, cleared frontier (`preflight-and-spec.md`) |
 | Spec / Ticket splitting | `G-spec` / `G-tickets` | High/few seams, Out of Scope, vertical DAG slices, published tracker |
-| Implementation | `G-impl` | Worktree cleanliness, red→green tests matching `Test tier:`, static checks, 2-axis `code-review` (unless properly exempted in spec + Answer), open PR with `--body-file` |
+| Implementation | `G-impl` | Worktree cleanliness, red→green tests matching `Test tier:`, static checks, 2-axis `code-review` over every session commit **and uncommitted work** (unless properly exempted in spec + Answer), mock-drift check, open PR with `--body-file` |
 | Automatic Merge | `G-merge` | Door classification, combined tree CI, DAG merge, local sync, tracker reconciliation |
 
 Docs-only tickets check doc deliverables only (no fabricated source tests). Spot-check call-site completeness when signatures/params change. Enforce send-back circuit breakers: two consecutive identical gate failures on one ticket → pause ticket and ask user; 5 cumulative send-backs across tickets → stop dispatching and report state.
@@ -17,6 +17,8 @@ Docs-only tickets check doc deliverables only (no fabricated source tests). Spot
 ## 2. `G-impl` & `G-merge` Rules
 
 - **Teardown & Tests**: verify `git status --porcelain` and `git diff --numstat` (reflow noise → [recovery-and-health.md](recovery-and-health.md)); confirm `Test tier:` matches executed tests and base-commit baselines; capture red→green evidence; if Orca-rendered UI screenshots are required, demand valid `visual-evidence.md` report with `window.restored == true` and `focusRestored == true`. Remember `worker_done` proves settlement only; do not hand-edit worker code.
+- **Review scope**: `implement` fetches a ticket together with its spec, commits before review, and reviews all commits made in this session with fixes stacked on top. `code-review` diffs `git diff --merge-base <fixed-point>` **plus** untracked files (`git ls-files --others --exclude-standard`), so staged, unstaged and new work are covered; its Standards/Spec sub-agent reports have no 400-word cap.
+- **Boundary mocks**: check `tdd`'s **Mock drift** anti-pattern — a mock's returns, raises and writes need an independent source of truth (a recorded response, the dependency's docs or types, a contract test); behaviour the real dependency never produces is a review finding (#1580).
 - **Authoritative One-Way-Door Trigger List (`G-merge` Step 0)**: **this list is the single authoritative definition of a one-way door** (all other docs point here). Any single trigger makes the whole PR one-way (uncertain → one-way; contradicted two-way claim → send back to update PR body and still treat as one-way):
   - Schema/data migration or deletion;
   - Breaking public API/CLI/SDK change (removal, rename, altered signature/semantics/default) or persisted format change (purely additive backward-compatible change is not alone one-way);

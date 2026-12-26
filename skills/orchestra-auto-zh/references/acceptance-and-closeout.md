@@ -9,7 +9,7 @@
 | 研究票 | 来源与结论核实 | 一手出处、证据支撑、限度写明、满足终点 |
 | 设计 / wayfinder 票 | `G-docs` / `G-wayfinder` | 决策收敛、词表/ADR、frontier 清空（见 `preflight-and-spec.md`） |
 | 规格 / 拆票 | `G-spec` / `G-tickets` | 高接缝少而清晰、Out of Scope、纵切 DAG、已进 tracker |
-| 实施票 | `G-impl` | worktree 干净、对齐 `测试档：` 的红→绿实测、静态检查、双轴 `code-review`（或 spec 与 Answer 共写豁免）、`--body-file` 开 PR |
+| 实施票 | `G-impl` | worktree 干净、对齐 `测试档：` 的红→绿实测、静态检查、覆盖本 session 全部提交**及未提交工作**的双轴 `code-review`（或 spec 与 Answer 共写豁免）、Mock drift 核查、`--body-file` 开 PR |
 | 项目改动自动合并 | `G-merge` | 单向/双向门核验、合树 CI、DAG 合并、本地快进、tracker 对账 |
 
 纯文档票仅跑适用文档检查，不强加源码单测。签名/参数改源须逐处盘点调用点。严格执行打回熔断：同票同门禁连续 2 次失败停下问人；跨票累计打回达 5 次暂停派发并报告现状。
@@ -17,6 +17,8 @@
 ## 2. `G-impl` 与 `G-merge` 规则
 
 - **收尾核查**：先跑 `git status --porcelain` 与 `git diff --numstat`（万行级重排见 [recovery-and-health.md](recovery-and-health.md)）；核实所跑测试与 `测试档：` 及 base commit 基线一致、拿到红→绿证据；涉及 Orca 实际渲染截图时须查 `visual-evidence.md` 报告（`window.restored` 与 `focusRestored` 均为真）。`worker_done` 只证结算，协调者不替 worker 手改交付代码。
+- **Review 范围**：`implement` 抓票时连同其 spec 一起抓，审阅前先提交，并审阅本 session 的全部提交、把修复叠在新提交上。`code-review` 的 diff 为 `git diff --merge-base <固定点>` **加**未跟踪文件（`git ls-files --others --exclude-standard`），故已暂存、未暂存与新文件都在范围内；Standards/Spec 子代理报告不再有 400 字上限。
+- **边界 mock**：核对 `tdd` 的 **Mock drift** 反模式——mock 的返回、抛错与写入须有独立真相源（录制响应、依赖文档或类型、契约测试）；真实依赖绝不会出现的行为属于审阅问题（#1580）。
 - **单向门权威触发清单（`G-merge` 第 0 步）**：**本清单是单向门的唯一权威定义**（其余文档只指向此处）。命中任一条或拿不准即属单向门（PR 描述若自称双向但 diff 矛盾，打回修正正文并仍按单向处理）：
   - 数据库 schema / 数据迁移或删除；
   - 破坏性公共 API / CLI / SDK 变更（删改签名、语义、默认值）或持久化格式变更（纯向后兼容新增本身不算）；
