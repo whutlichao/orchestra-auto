@@ -17,7 +17,7 @@
 ## 2. `G-impl` 与 `G-merge` 规则
 
 - **收尾核查**：先跑 `git status --porcelain` 与 `git diff --numstat`（万行级重排见 [recovery-and-health.md](recovery-and-health.md)）；核实所跑测试与 `测试档：` 及 base commit 基线一致、拿到红→绿证据；涉及 Orca 实际渲染截图时须查 `visual-evidence.md` 报告（`window.restored` 与 `focusRestored` 均为真）。`worker_done` 只证结算，协调者不替 worker 手改交付代码。
-- **Review 范围**：`implement` 抓票时连同其 spec 一起抓，审阅前先提交，并审阅本 session 的全部提交、把修复叠在新提交上。`code-review` 的 diff 为 `git diff --merge-base <固定点>` **加**未跟踪文件（`git ls-files --others --exclude-standard`），故已暂存、未暂存与新文件都在范围内；Standards/Spec 子代理报告不再有 400 字上限。
+- **Review 范围**：`implement` 抓票时连同其 spec（如有）一起抓，审阅前先提交，并审阅本 session 的全部提交、把修复叠在新提交上。`code-review` 的 diff 为 `git diff --merge-base <固定点>` **加**未跟踪文件（`git ls-files --others --exclude-standard`），故已暂存、未暂存与新文件都在范围内；Standards/Spec 子代理报告不再有 400 字上限。
 - **边界 mock**：核对 `tdd` 的 **Mock drift** 反模式——mock 的返回、抛错与写入须有独立真相源（录制响应、依赖文档或类型、契约测试）；真实依赖绝不会出现的行为属于审阅问题（#1580）。
 - **单向门权威触发清单（`G-merge` 第 0 步）**：**本清单是单向门的唯一权威定义**（其余文档只指向此处）。命中任一条或拿不准即属单向门（PR 描述若自称双向但 diff 矛盾，打回修正正文并仍按单向处理）：
   - 数据库 schema / 数据迁移或删除；

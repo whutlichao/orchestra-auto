@@ -1,6 +1,6 @@
 # Matt Pocock skills：工作方式与本项目适配评估
 
-初次研究：2026-11-08；复核至 2026-12-26。上游仓库 `mattpocock/skills` 复核时的远端 HEAD 为 [`688f28b1fffc493a91d0d92f4a41ec1a8a853194`](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194)。本机 `~/.agents/skills/` 中 `grill-with-docs`、`grilling`、`ask-matt`、`to-spec`、`to-tickets`、`implement`、`implement-spec`、`wayfinder`、`domain-modeling`、`tdd`、`diagnosing-bugs`、`code-review`、`handoff`、`improve-codebase-architecture` 的 `SKILL.md` 与该版本逐字节相同；这只说明本机此时的文件一致，不保证其他机器或以后版本一致。以下链接固定该 commit，避免 `main` 漂移。
+研究日期：2026-12-26（初版 2026-11-08）。上游仓库 `mattpocock/skills` 复核时的远端 HEAD 为 [`688f28b1fffc493a91d0d92f4a41ec1a8a853194`](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194)。本机 `~/.agents/skills/` 中 `grill-with-docs`、`grilling`、`ask-matt`、`to-spec`、`to-tickets`、`implement`、`implement-spec`、`wayfinder`、`domain-modeling`、`tdd`、`diagnosing-bugs`、`code-review`、`handoff`、`improve-codebase-architecture` 的 `SKILL.md` 与该版本逐字节相同；这只说明本机此时的文件一致，不保证其他机器或以后版本一致。以下链接固定该 commit，避免 `main` 漂移。
 
 ## 核心结论
 
@@ -10,7 +10,7 @@
 - [`to-tickets`](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/engineering/to-tickets/SKILL.md) 可从对话、计划或 spec 开始，并不要求必有 spec；把工作切为可验证的纵向切片、声明真实阻塞关系，先请用户确认粒度和依赖，再发布票据。大范围机械重构有 expand–contract 例外。
 - [`implement`](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/engineering/implement/SKILL.md) 面向 spec 或票；有票引用时连同其 spec（如有）一起抓取并先报标题；尽可能在商定 seam 用 TDD、运行类型检查和测试；完成后先提交当前分支，再让 `code-review` 审阅本 session 全部 commit，并把修复叠在新 commit 上。上游文字并非“任意小改动都自动视作已有 spec”。
 - [`code-review`](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/engineering/code-review/SKILL.md) 从用户给定固定点审阅变更：diff 为 `git diff --merge-base <fixed-point>` 加未跟踪文件（`git ls-files --others --exclude-standard`），因此覆盖已提交、已暂存、未暂存与新文件；Standards 与 Spec 两轴由并行子代理报告，已移除 400 字报告上限。
-- [`implement-spec`](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/engineering/implement-spec/SKILL.md) 要求 spec 和关联票图：全部动手工作（含调试）委派给新上下文 subagent；每票一个独立 worktree 的 implementer，以阻塞关系驱动 frontier 并发；集成分支合入后只做一次整体 `code-review` 并由单个新 implementer 修复；draft PR 标记 ready 前重写 PR body（保留 closing references）并把 `code-review` 报告评论到 PR。不是 coordinator 自行按固定顺序一票票重复完整 review。
+- [`implement-spec`](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/engineering/implement-spec/SKILL.md) 要求 spec 和关联票图：全部动手工作（含调试）委派给新上下文 subagent；每票一个新上下文、独立 worktree 的 implementer，以阻塞关系驱动 frontier 并发；集成分支合入后只做一次整体 `code-review` 并由单个新 implementer 修复；draft PR 标记 ready 前重写 PR body（保留 closing references）并把 `code-review` 报告评论到 PR。不是 coordinator 自行按固定顺序一票票重复完整 review。
 - [`ask-matt`](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/engineering/ask-matt/SKILL.md) 描述主流程与三个 on-ramp（triage、diagnosing-bugs、wayfinder）；单票 `implement` 同时需要 ticket 与 spec，两者不能只取其一。
 
 ## 如何进行一次真正的 grill
@@ -28,7 +28,7 @@
 3. 小任务可按用户和运行环境约束采用轻量澄清，但这属于本项目的适配选择，不能声称上游 README 建议小改动跳过 grill。已有有效 spec/票是续跑入口，不证明当前新需求已经被 grill。
 4. spec 发布前检查测试 seam；票图发布前与用户核对切片、阻塞和粒度；用户已明确批准相同决定可复用，发生实质变化时重新确认。
 5. 每次交接携带实际原始 skill 路径及对话、issue、研究和提交等上下文指针；跨上下文不能只发“调用 grill”，否则会丢失设计决定和用户声音。
-6. `implement` 有票引用时连同其 spec 一起抓；先提交当前分支，再让 `code-review` 审阅本 session 全部 commit，修复叠在新 commit 上。`code-review` 覆盖 merge-base diff 加未跟踪文件（含未提交工作），子代理报告不限 400 字。
+6. `implement` 有票引用时连同其 spec（如有）一起抓；先提交当前分支，再让 `code-review` 审阅本 session 全部 commit，修复叠在新 commit 上。`code-review` 覆盖 merge-base diff 加未跟踪文件（含未提交工作），子代理报告不限 400 字。
 7. 边界 mock 的行为须有独立真相源（录制响应、依赖文档/类型、契约测试）；真实依赖不会出现的行为属于 `tdd` 的 **Mock drift** 反模式（#1580）。
 8. `handoff` 开头写日期时间并提醒状态可能过期；接手者先核实分支/PR/issue 再行动（#1554）。
 

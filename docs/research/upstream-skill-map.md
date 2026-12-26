@@ -1,6 +1,6 @@
 # Matt Pocock skills：完整路由与组合调查
 
-调查时间：2026-11-08；复核至 2026-12-26。固定官方仓库提交 [`688f28b1fffc493a91d0d92f4a41ec1a8a853194`](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194)；复核时远端 HEAD 与该提交一致。本文是对该版本的研究快照，运行时仍需读取实际安装版本；下文“本项目”指 orchestra-auto，不把其约束当作上游原义。
+调查时间：2026-12-26（初版 2026-11-08）。固定官方仓库提交 [`688f28b1fffc493a91d0d92f4a41ec1a8a853194`](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194)；复核时远端 HEAD 与该提交一致。本文是对该版本的研究快照，运行时仍需读取实际安装版本；下文“本项目”指 orchestra-auto，不把其约束当作上游原义。
 
 ## 先看整体，而非只看一条链
 
@@ -71,5 +71,13 @@ HITL 决策必须来自真实用户交流，agent 自问自答破坏该类型。
 | Productivity | `grill-me`, `handoff`, `teach`, `to-questionnaire`, `wait-what` | `grilling`, `writing-for-agents` |
 
 还包括 misc 的 `git-guardrails-claude-code`, `migrate-to-shoehorn`, `scaffold-exercises`（`setup-pre-commit` 已在 #1602 移除），以及 in-progress 的 `ea`（由 #1612 的 `chief-of-staff` 改名）、`claude-handoff`、`loop-me`、`perfect-docs`（#1510, #1511 新增）、`setup-ts-deep-modules`、`software-factory`、`writing-beats`、`writing-fragments`、`writing-shape`。它们并不全属于本项目规划流程；in-progress 不应自动视为稳定契约。目录见 [engineering](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/engineering)、[productivity](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/productivity)、[misc](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/misc)、[in-progress](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/in-progress)。
+
+## 本次复核增量（`4ae2317..688f28b`）
+
+- `implement` / `code-review`（#1478, #1532, #1548, #1605, #1608）：`implement` 抓票时连同其 spec 一起抓，先 commit 再调 `code-review`，审阅本 session 全部 commit 并把修复叠在上面；`code-review` 的 diff 为 `git diff --merge-base <fixed-point>` 加未跟踪文件（覆盖未提交工作），且已移除子代理报告 400 字上限。
+- `implement-spec`（#1537, #1546, #1556）：全部动手工作（含调试）委派给新上下文 subagent；draft PR 标记 ready 前重写 PR body（保留 closing references），并把 `code-review` 报告评论到 PR。
+- `wayfinder`（#1508, #1549, #1585, #1620, #1621）：research 票总是阻塞讨论其发现的 grilling 票；frontier 为空但 `Not yet specified` 非空时须先问用户把 fog 转成票，地图才算完成；结论指针写在 `## Decisions so far` 标题下；prototype 票直接委托 `prototype` skill；GitHub Frontier query 改为读取 map 的 sub-issues API 并保留任务清单回退。
+- 其他契约（#1480, #1485, #1495, #1505, #1507, #1539, #1551, #1553, #1554, #1574, #1580, #1604, #1642）：ask-matt 为三个 on-ramp 且单票 `implement` 需 ticket + spec；domain-modeling 移除 ADR `Status`、在 **Considered Options** 记录被放弃方案并删除旧 ADR、术语定义内加粗引用、限定泛型名词并链接 bounded context；grilling 不再趁探索子代理运行时先问其余 frontier，完成判据增加 **every fact looked up**；tdd 新增 **Mock drift**；to-tickets 的 `## Parent (optional)` 写父 issue 标题、无父 issue 时省略；handoff 开头写日期时间并提醒状态可能过期；improve-codebase-architecture 同时加载 `domain-modeling` 与 `grilling`，并把 `codebase-design` 写成 skill 名而非斜杠命令。
+- 目录（#1510, #1511, #1602, #1612）：`in-progress/` 的 `chief-of-staff` 改名为 `ea`，新增 `perfect-docs`；`misc/` 移除 `setup-pre-commit`。
 
 固定版本没有名为 `plan-to-issues` 的 skill；[CHANGELOG #464](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/CHANGELOG.md) 记录的是 `to-plan` 与 `to-issues` 合并为 `to-tickets`、`to-prd` 改名为 `to-spec`，`decision-mapping` 改名为 `wayfinder`。这些是上游记载的历史，不能据此断言任意环境中的第三方同名 skill 行为相同。
