@@ -1095,15 +1095,16 @@ Notes:
         self.assertIn("boolean handled", inbox_help_1_4_327)
 
         class Runner:
-            def __init__(self):
+            def __init__(self, check_help=check_help_1_4_327):
                 self.calls = []
+                self.check_help = check_help
 
             def run(self, argv, timeout=None):
                 self.calls.append(list(argv))
                 outputs = {
                     ("--version",): "1.4.327\n",
                     ("skills", "get", "orchestration", "--environment", "local"): guide_1_4_327,
-                    ("orchestration", "check", "--help"): check_help_1_4_327,
+                    ("orchestration", "check", "--help"): self.check_help,
                     ("orchestration", "inbox", "--help"): inbox_help_1_4_327,
                     ("status", "--json", "--environment", "local"): json.dumps({
                         "ok": True,
@@ -1147,6 +1148,30 @@ Notes:
                         "           The oldest-first priority order is not guaranteed.\n"
                         "           Unread mail is still returned and marked handled as a batch.\n",
                     ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           Urgent mail no longer fills the batch first; unread mail is\n"
+                        "           returned in arrival order and marked handled.\n",
+                    ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           Priority order was removed; unread mail is returned in arrival\n"
+                        "           order as a handled batch.\n",
+                    ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           Oldest-first priority ordering was discontinued; unread mail is\n"
+                        "           returned in arrival order as a handled batch.\n",
+                    ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           Priority order is deprecated and ignored; unread mail is returned\n"
+                        "           in arrival order as a handled batch.\n",
+                    ),
                 )
                 for negated in negations:
                     collapsed = module._collapse(negated).lower()
@@ -1154,6 +1179,17 @@ Notes:
                     self.assertEqual(module._handled_negation(collapsed), "")
                     self.assertFalse(module._messaging_contract_known(
                         module._collapse(guide_1_4_327).lower(), collapsed))
+
+                unrelated = check_help_1_4_327.replace(
+                    "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                    "           within each; the batch is listed in arrival order.\n",
+                    "           The notification has a priority field; return unread mail as a\n"
+                    "           batch and mark it handled.\n",
+                )
+                collapsed_unrelated = module._collapse(unrelated).lower()
+                self.assertEqual(module._ordering_negation(collapsed_unrelated), "")
+                self.assertFalse(module._messaging_contract_known(
+                    module._collapse(guide_1_4_327).lower(), collapsed_unrelated))
 
                 runner = Runner()
                 env = {
@@ -1169,6 +1205,13 @@ Notes:
                 self.assertEqual(item["observed"]["session_source"], "live_structured_chat")
                 self.assertEqual(item["observed"]["reviewed_by"], "")
                 self.assertEqual(item["observed"]["review_evidence_ref"], "")
+
+                rejected = module._check_messaging(
+                    {"messaging": migration}, Runner(negations[0]))
+                self.assertEqual(rejected["result"], "fail")
+                self.assertEqual(rejected["observed"]["semantic_basis"], "unknown")
+                self.assertTrue(rejected["observed"]["ordering_negation"])
+                self.assertEqual(rejected["observed"]["reviewed_by"], "")
 
     def test_local_environment_flag_injected_only_when_remote_env_is_set(self):
         """Scripts must pin --environment local only when ORCA_ENVIRONMENT/ORCA_PAIRING_CODE is non-empty."""

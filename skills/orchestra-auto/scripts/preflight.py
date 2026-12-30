@@ -397,9 +397,27 @@ _HANDLED_NEGATIONS = (
     re.compile(r"\bdiscard(?:s|ed|ing)?\s+(?:the|this|any|a)\s+batch\b"),
 )
 
+_PRIORITY_BATCH_PATTERNS = (
+    re.compile(
+        r"\bpriority\b[^.;]{0,40}?"
+        r"\b(?:order(?:ed|ing)?|batch(?:es|ed|ing)?|queue(?:s|d)?|"
+        r"selection|first|urgent)\b"
+    ),
+    re.compile(
+        r"\b(?:order(?:ed|ing)?|batch(?:es|ed|ing)?|queue(?:s|d)?|selection)\b"
+        r"[^.;]{0,40}?\bpriority\b"
+    ),
+    re.compile(
+        r"\burgent\b[^.;]{0,50}?"
+        r"\b(?:first|before|batch(?:es|ed|ing)?)\b"
+    ),
+    re.compile(r"\boldest[-\s]+first\b"),
+)
+
 _ORDERING_NEGATIONS = (
     re.compile(
-        r"(?:\b(?:not|never|no\s+longer|without)\b|n't\b)"
+        r"(?:\b(?:not|never|no\s+longer|without|deprecated|removed|disabled|"
+        r"ignored|unsupported|optional)\b|n't\b)"
         r"[^.;]{0,80}?"
         r"\b(?:priority(?:\s+order(?:ing)?)?|prioriti[sz](?:e|es|ed|ing)|"
         r"urgent(?:[-\s]+first)?|oldest[-\s]+first)\b"
@@ -407,11 +425,19 @@ _ORDERING_NEGATIONS = (
     re.compile(
         r"\b(?:priority(?:\s+order(?:ing)?)?|urgent(?:[-\s]+first)?|"
         r"oldest[-\s]+first)\b"
-        r"[^.;]{0,60}?"
-        r"\b(?:not|never)\b[^.;]{0,30}?"
-        r"\b(?:priority|prioriti[sz]ed|ordered|honou?red|guaranteed|used|supported)\b"
+        r"[^.;]{0,80}?"
+        r"\b(?:no\s+longer|not|never|removed|deprecated|discontinued|ignored|"
+        r"disabled|unsupported|optional|best[-\s]+effort|won't|cannot|can't)\b"
     ),
 )
+
+
+def _first_negation(text, patterns):
+    for pattern in patterns:
+        match = pattern.search(text)
+        if match is not None:
+            return match.group(0)
+    return ""
 
 
 def _handled_negation(text):
@@ -421,20 +447,20 @@ def _handled_negation(text):
     is a contract change. A match here means the selected CLI says out loud that a check
     does not mark (or no longer consumes) its batch as handled.
     """
-    for pattern in _HANDLED_NEGATIONS:
-        match = pattern.search(text)
-        if match is not None:
-            return match.group(0)
-    return ""
+    return _first_negation(text, _HANDLED_NEGATIONS)
 
 
 def _ordering_negation(text):
     """Return the clause that negates priority-ordered batch selection, or ``''``."""
-    for pattern in _ORDERING_NEGATIONS:
-        match = pattern.search(text)
-        if match is not None:
-            return match.group(0)
-    return ""
+    return _first_negation(text, _ORDERING_NEGATIONS)
+
+
+def _priority_batching_documented(text):
+    start = text.find("default:")
+    if start >= 0:
+        text = text[start:]
+    text = text.split("notes:", 1)[0]
+    return any(pattern.search(text) is not None for pattern in _PRIORITY_BATCH_PATTERNS)
 
 
 def _messaging_contract_known(guide, check):
@@ -450,9 +476,7 @@ def _messaging_contract_known(guide, check):
         and ("mark" in check or "marks" in check or "marked" in check)
     )
     batching_ok = "fifo" in check or (
-        "unread" in check
-        and ("priority" in check or "urgent" in check or "oldest first" in check)
-    )
+        "unread" in check and _priority_batching_documented(check))
     retry_ok = "--retry-request" in check and (
         "same batch" in check or "same response" in check or "replay" in check
     )

@@ -184,7 +184,7 @@ orca automations edit "<watch_automation_id>" \
 - **升级行为**：Orca `1.4.309+` 首次运行不再覆盖外部放置的 `SOUL.md`；`1.4.310` 的 UI 移除了 `New Home Chat` 按钮（改用 `/clear`）；`1.4.314` 精简了内置 bot preamble 并把 bots 指南拆成主题文档，因此 `SOUL.md` 必须保持自包含。
 - **`1.4.317`–`1.4.327` 更新**：结构化 worker 不进入 side chats（`1.4.318`，PR #76330）；仅在主人明确要求时，才通过 `orca workspace cleanup rules --json` / `rules set --rule bot-workspaces --on|--off` 读取或切换主机级自动清理规则（`1.4.317`，PR #75441）。
 - **本机已验证的 chat 生命周期（`1.4.321`–`1.4.327`，PR #73447 / #89626）**：`orca bot chats close <chat-id>...` 一次最多接受 100 个 ID，并保留 Home Chat、活跃 chat、含未关闭事项/worker/未读邮件/automation 的 chat、群聊、有人正在查看的 chat 以及 teammate chat。`orca bot chats open <chat-id>` 会恢复其标签页与历史。绑定 Slack 或其他聊天应用的 chat 只关闭标签页（`tab-closed`），仍会在应用内应答。
-- **文件夹项目的 automation 实例**：纯文件夹项目里，每个 `new_per_run` 项共享项目文件夹或拥有独立任务文件夹。用完整实例 ID 选择：`orca worktree rm --worktree "id:<full-instance-id>"`；它保留共享文件夹/项目根，但会删除该项列在 `taskFolderMembers` 中的自有 Git checkout。
+- **文件夹项目的 automation 实例**：纯文件夹项目里，每个 `new_per_run` 项共享项目文件夹或拥有独立任务文件夹。用完整实例 ID 选择：`orca worktree rm --worktree "id:<full-instance-id>"`；它保留共享文件夹/项目根，但会删除该项列在 `taskFolderMembers` 中的自有 Git checkout。换用其他 Orca 版本时，先核对当前 CLI 的 `--help`/JSON 中 `taskFolderMembers` 与删除结果。
 
 ---
 
