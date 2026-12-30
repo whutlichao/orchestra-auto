@@ -132,8 +132,8 @@ OBSERVATIONS = ("review-exemption-recheck", "dashboard-backfill", "inbox-health"
 #: and guide recorded here; a different Orca version may differ, so a read that does not
 #: match fails and reports instead of guessing or falling back.
 LIVE_SETTINGS_VERIFICATION = {
-    "source": "Orca CLI 1.4.320 on macOS",
-    "verified_at": "2026-12-24",
+    "source": "Orca CLI 1.4.327 on macOS",
+    "verified_at": "2026-12-30",
     "scope": "version-scoped; verify against the current CLI and guide before reuse",
 }
 #: The documented settings table. The read below spells it literally so no identifier is
@@ -397,6 +397,48 @@ _HANDLED_NEGATIONS = (
     re.compile(r"\bdiscard(?:s|ed|ing)?\s+(?:the|this|any|a)\s+batch\b"),
 )
 
+_PRIORITY_BATCH_PATTERNS = (
+    re.compile(
+        r"\bpriority\b[^.;]{0,40}?"
+        r"\b(?:order(?:ed|ing)?|batch(?:es|ed|ing)?|queue(?:s|d)?|"
+        r"selection|first|urgent)\b"
+    ),
+    re.compile(
+        r"\b(?:order(?:ed|ing)?|batch(?:es|ed|ing)?|queue(?:s|d)?|selection)\b"
+        r"[^.;]{0,40}?\bpriority\b"
+    ),
+    re.compile(
+        r"\burgent\b[^.;]{0,50}?"
+        r"\b(?:first|before|batch(?:es|ed|ing)?)\b"
+    ),
+    re.compile(r"\boldest[-\s]+first\b"),
+)
+
+_ORDERING_NEGATIONS = (
+    re.compile(
+        r"(?:\b(?:not|never|no\s+longer|without|deprecated|removed|disabled|"
+        r"ignored|unsupported|optional)\b|n't\b)"
+        r"[^.;]{0,80}?"
+        r"\b(?:priority(?:\s+order(?:ing)?)?|prioriti[sz](?:e|es|ed|ing)|"
+        r"urgent(?:[-\s]+first)?|oldest[-\s]+first)\b"
+    ),
+    re.compile(
+        r"\b(?:priority(?:\s+order(?:ing)?)?|urgent(?:[-\s]+first)?|"
+        r"oldest[-\s]+first)\b"
+        r"[^.;]{0,80}?"
+        r"\b(?:no\s+longer|not|never|removed|deprecated|discontinued|ignored|"
+        r"disabled|unsupported|optional|best[-\s]+effort|won't|cannot|can't)\b"
+    ),
+)
+
+
+def _first_negation(text, patterns):
+    for pattern in patterns:
+        match = pattern.search(text)
+        if match is not None:
+            return match.group(0)
+    return ""
+
 
 def _handled_negation(text):
     """Return the clause that negates the handled contract, or ``''``.
@@ -405,31 +447,41 @@ def _handled_negation(text):
     is a contract change. A match here means the selected CLI says out loud that a check
     does not mark (or no longer consumes) its batch as handled.
     """
-    for pattern in _HANDLED_NEGATIONS:
-        match = pattern.search(text)
-        if match is not None:
-            return match.group(0)
-    return ""
+    return _first_negation(text, _HANDLED_NEGATIONS)
+
+
+def _ordering_negation(text):
+    """Return the clause that negates priority-ordered batch selection, or ``''``."""
+    return _first_negation(text, _ORDERING_NEGATIONS)
+
+
+def _priority_batching_documented(text):
+    start = text.find("default:")
+    if start >= 0:
+        text = text[start:]
+    text = text.split("notes:", 1)[0]
+    return any(pattern.search(text) is not None for pattern in _PRIORITY_BATCH_PATTERNS)
 
 
 def _messaging_contract_known(guide, check):
-    """Verify wake, FIFO handled read, --retry-request replay, and inbox recovery."""
+    """Verify wake, handled batching, --retry-request replay, and inbox recovery."""
     if not guide or not check:
         return False
-    if _handled_negation(check):
+    if _handled_negation(check) or _ordering_negation(check):
         return False
     wake_ok = ("orca wakes you" in guide) or ("orca" in guide and "wakes you" in guide)
-    fifo_handled_ok = (
-        "fifo" in check
-        and "batch" in check
+    handled_ok = (
+        "batch" in check
         and "handled" in check
         and ("mark" in check or "marks" in check or "marked" in check)
     )
+    batching_ok = "fifo" in check or (
+        "unread" in check and _priority_batching_documented(check))
     retry_ok = "--retry-request" in check and (
         "same batch" in check or "same response" in check or "replay" in check
     )
     inbox_ok = "inbox" in check and "--terminal" in check and "--full" in check
-    return wake_ok and fifo_handled_ok and retry_ok and inbox_ok
+    return wake_ok and handled_ok and batching_ok and retry_ok and inbox_ok
 
 
 def _check_messaging(context, runner):
@@ -473,7 +525,7 @@ def _check_messaging(context, runner):
                                       for argv, _required in probes) and all(
                                       row["returncode"] == 0 and row["markers_present"]
                                       for row in observations)
-    # Match the documented wake/FIFO/recovery semantics without tying verification
+    # Match the documented wake/batching/recovery semantics without tying verification
     # to brittle punctuation or filler words, while still failing on negations or missing
     # recovery capabilities unless human_verification explicitly attests the new CLI.
     guide = _collapse(outputs["skills/get/orchestration"]).lower()
@@ -513,6 +565,7 @@ def _check_messaging(context, runner):
                         "orca orchestration inbox --terminal "
                         f"{terminal_probe['handle']} --json reached its mailbox")
     handled_negation = _handled_negation(check)
+    ordering_negation = _ordering_negation(check)
     known = _messaging_contract_known(guide, check)
     review = messaging.get("human_verification")
     review = review if isinstance(review, dict) else {}
@@ -537,6 +590,7 @@ def _check_messaging(context, runner):
                   "migration_evidence_ref": migration_ref if isinstance(migration_ref, str) else "",
                   "version": version, "probes": observations,
                   "handled_negation": handled_negation,
+                  "ordering_negation": ordering_negation,
                   "semantic_basis": "documented_contract" if known else "human_review" if reviewed else "unknown",
                   "reviewed_by": reviewer if reviewed else "",
                   "review_evidence_ref": review_ref if reviewed else ""},

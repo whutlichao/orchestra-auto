@@ -988,6 +988,231 @@ class MessagingVersionAdaptationTests(unittest.TestCase):
                 self.assertIn(["orca", "orchestration", "check", "--help"], runner.calls)
                 self.assertIn(["orca", "orchestration", "inbox", "--help"], runner.calls)
 
+    def test_live_1_4_327_guide_and_help_wording_pass_without_human_override(self):
+        """Captured Orca 1.4.327 wording must satisfy _check_messaging directly."""
+        import importlib.util
+        import json
+        from unittest.mock import patch
+
+        guide_1_4_327 = """\
+## When Orca wakes you
+
+- In a chat, each message arrives whole as its own message: act on it. A wake
+  that names a `check` command (a terminal, or one message too large for a chat
+  message) means run that command. Answer a `question` with
+  `ORCA orchestration reply --id <message_id> --body '<answer>'` when the answer
+  follows from the task or the user's instructions; otherwise ask the user first.
+  While you ask the user, keep the worker (the question's `from`) waiting with
+  `ORCA orchestration send --to dispatch:<dispatch_id> --thread-id <message_id> --subject 'Asking the user' --body '<what you asked>'`.
+- An `escalation` with `stopReason` means the worker stopped without
+  `worker_done`: for `lost`, inspect `worker-show` first — the original agent
+  may still be running, and `unverifiable` liveness does not authorize sending
+  mail or retrying (report the uncertainty instead); for `exited`, process exit
+  is confirmed — stop if needed, then retry it or tell the user; for other stop
+  reasons, steer it with `send`, stop and retry it, or tell the user. With
+  `closedBy: user`, do not start it again unless the user asks.
+- A `worker_done` settles its Task; never mark a reported failure completed.
+- When every worker has settled, report to the user per Task: outcome,
+  evidence, open blockers.
+- Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`
+  shows mail `check` already handled; add `--pending-questions` for worker
+  questions no one has answered.
+"""
+        check_help_1_4_327 = """\
+orca orchestration check
+
+Usage: orca orchestration check [--terminal <handle>] [--run <run_id>] [--dispatch <dispatch_id>] [--ack <delivery_id>] [--unread | --peek | --all] [--types <type,...>] [--format] [--wait] [--timeout-ms <n>] [--retry-request <id>] [--json]
+  default: return the bound Run's next batch of unread mail and mark it handled.
+           Urgent mail fills the batch first, then high, then normal, oldest first
+           within each; the batch is listed in arrival order.
+  --ack: optional; acknowledges a batch from an older Orca that does not mark it.
+  --peek: return only unread messages without marking them read.
+  --all: return recent messages for the handle; does not mark read.
+  --wait: block until a matching message arrives or --timeout-ms expires.
+          Emits JSON keepalive lines to stderr every 15s so the caller can
+          tell the process is alive. `_keepalive` is unrelated to heartbeat
+          messages; `_heartbeat` remains as a deprecated compatibility alias.
+          Filter with `jq "select(._keepalive|not)"` when merging streams.
+
+Check this agent's messages
+
+Options:
+  --help                 Show this help message
+  --json                 Emit machine-readable JSON
+  --pairing-code <code>  Run against a remote Orca server using an orca://pair?... code
+  --environment <selector> Run against a saved paired Orca server (id or name), a WSL host it relays (the `relayed-wsl:` selector `orca host list --include-wsl` prints), or `local` for this machine's own Orca over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them
+  --terminal <handle>  Runtime-issued terminal handle
+  --run
+  --dispatch
+  --ack
+  --unread
+  --peek
+  --all
+  --types
+  --format               Also render the returned rows as local text
+  --wait
+  --timeout-ms <ms>     Maximum wait time before timing out
+  --retry-request <id>  Reissue an earlier request by its ID; replays its result instead of repeating it
+  --full                 Print the full record Orca returned instead of the concise view
+
+Notes:
+  Valid --types values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat.
+  On Windows PowerShell, quote comma-separated type filters, e.g. --types "worker_done,escalation".
+  --types is the wake condition for --wait; a returned Delivery is always the whole batch, so it is never filtered by type. Without --wait it has no effect on consuming checks. Only --peek and --all filter their rows.
+  --format renders the returned rows as local text only; it never writes to another terminal.
+  A consuming check marks the batch it returns as handled, so the next check returns mail still unread; no --ack is needed. That mail can be older than the last batch: with 50 normal messages and then one urgent in a Run or Dispatch mailbox, the first check returns normal 1-49 and the urgent one, and the next returns normal 50. Several --wait calls may wait on one inbox; waiting reserves nothing, listeners woken by the same arrival get the same Delivery, and --ack of a handled Delivery is a no-op. Consuming checks belong to the agent itself. A script that only watches the inbox must use --peek (including --peek --wait) and must never --ack, or it takes mail the agent never sees. If a check response was lost, rerun it with the --retry-request it printed to get the same batch. To find mail after losing context, run orca orchestration inbox --terminal <mailbox> --limit <n> --full and name the mailbox: run:<run_id> for a coordinator's bound Run, or dispatch:<dispatch_id> for a worker, including mail it read before it bound a helper Run.
+  A worker that bound a helper Run still reads its live parent Dispatch with --dispatch <dispatch_id>. --dispatch and --run together are rejected. Do not pass dispatch:<id> as --terminal; that replaces the caller handle.
+"""
+        inbox_help_1_4_327 = """\
+orca orchestration inbox
+
+Usage: orca orchestration inbox [--limit <n>] [--terminal <handle>] [--run <run_id>] [--pending-questions] [--full] [--json]
+
+Show messages across (or for) recipients
+
+Options:
+  --help                 Show this help message
+  --json                 Emit machine-readable JSON
+  --pairing-code <code>  Run against a remote Orca server using an orca://pair?... code
+  --environment <selector> Run against a saved paired Orca server (id or name), a WSL host it relays (the `relayed-wsl:` selector `orca host list --include-wsl` prints), or `local` for this machine's own Orca over ORCA_ENVIRONMENT/ORCA_PAIRING_CODE; terminal handles belong to the server that issued them
+  --limit <n>            Maximum number of rows to return
+  --terminal <handle>  Runtime-issued terminal handle
+  --run
+  --pending-questions
+  --full                 Print the full record Orca returned instead of the concise view
+
+Notes:
+  Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.
+  With --json, result.messages[] uses from, optional to, and boolean handled. The from field omits the dispatch: prefix. With --full --json, read from_handle, optional to_handle, and SQLite integer read (0 or 1).
+  Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.
+  --pending-questions keeps worker questions no one has answered, even after a check handled them. A worker question shows questionStatus (pending, answered or closed); askerTold means its worker was already told to decide itself, and a pending one still takes your reply.
+"""
+
+        self.assertNotIn("fifo", check_help_1_4_327.lower())
+        self.assertIn("oldest first", check_help_1_4_327.lower())
+        self.assertIn("--dispatch", check_help_1_4_327)
+        self.assertIn("--pending-questions", inbox_help_1_4_327)
+        self.assertIn("boolean handled", inbox_help_1_4_327)
+
+        class Runner:
+            def __init__(self, check_help=check_help_1_4_327):
+                self.calls = []
+                self.check_help = check_help
+
+            def run(self, argv, timeout=None):
+                self.calls.append(list(argv))
+                outputs = {
+                    ("--version",): "1.4.327\n",
+                    ("skills", "get", "orchestration", "--environment", "local"): guide_1_4_327,
+                    ("orchestration", "check", "--help"): self.check_help,
+                    ("orchestration", "inbox", "--help"): inbox_help_1_4_327,
+                    ("status", "--json", "--environment", "local"): json.dumps({
+                        "ok": True,
+                        "result": {"caller": {"orcaSessionId": "session-14327", "live": True}},
+                    }),
+                }
+                value = outputs.get(tuple(argv[1:]))
+                return {"returncode": 0 if value is not None else 1,
+                        "stdout": value or "", "stderr": ""}
+
+        migration = {"legacy_migration_complete": True, "migration_evidence_ref": "native"}
+        for package in PACKAGES:
+            spec = importlib.util.spec_from_file_location(
+                "contract_1_4_327", ROOT / "skills" / package / "scripts" / "preflight.py"
+            )
+            assert spec is not None and spec.loader is not None
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            with self.subTest(package=package):
+                self.assertTrue(module._messaging_contract_known(
+                    module._collapse(guide_1_4_327).lower(),
+                    module._collapse(check_help_1_4_327).lower(),
+                ))
+
+                negations = (
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           Urgent mail is not prioritized and priority order is never guaranteed;\n"
+                        "           the batch is listed in arrival order.\n",
+                    ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           This CLI does not support urgent-first priority ordering.\n"
+                        "           It still returns unread batches oldest first in arrival order.\n",
+                    ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           The oldest-first priority order is not guaranteed.\n"
+                        "           Unread mail is still returned and marked handled as a batch.\n",
+                    ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           Urgent mail no longer fills the batch first; unread mail is\n"
+                        "           returned in arrival order and marked handled.\n",
+                    ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           Priority order was removed; unread mail is returned in arrival\n"
+                        "           order as a handled batch.\n",
+                    ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           Oldest-first priority ordering was discontinued; unread mail is\n"
+                        "           returned in arrival order as a handled batch.\n",
+                    ),
+                    check_help_1_4_327.replace(
+                        "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                        "           within each; the batch is listed in arrival order.\n",
+                        "           Priority order is deprecated and ignored; unread mail is returned\n"
+                        "           in arrival order as a handled batch.\n",
+                    ),
+                )
+                for negated in negations:
+                    collapsed = module._collapse(negated).lower()
+                    self.assertTrue(module._ordering_negation(collapsed))
+                    self.assertEqual(module._handled_negation(collapsed), "")
+                    self.assertFalse(module._messaging_contract_known(
+                        module._collapse(guide_1_4_327).lower(), collapsed))
+
+                unrelated = check_help_1_4_327.replace(
+                    "           Urgent mail fills the batch first, then high, then normal, oldest first\n"
+                    "           within each; the batch is listed in arrival order.\n",
+                    "           The notification has a priority field; return unread mail as a\n"
+                    "           batch and mark it handled.\n",
+                )
+                collapsed_unrelated = module._collapse(unrelated).lower()
+                self.assertEqual(module._ordering_negation(collapsed_unrelated), "")
+                self.assertFalse(module._messaging_contract_known(
+                    module._collapse(guide_1_4_327).lower(), collapsed_unrelated))
+
+                runner = Runner()
+                env = {
+                    "ORCA_STRUCTURED_SESSION": "1",
+                    "ORCA_AGENT_SESSION_ID": "session-14327",
+                    "ORCA_ENVIRONMENT": "paired-remote",
+                }
+                with patch.dict(os.environ, env, clear=True):
+                    item = module._check_messaging({"messaging": migration}, runner)
+                self.assertEqual(item["result"], "pass", item["note"])
+                self.assertEqual(item["observed"]["semantic_basis"], "documented_contract")
+                self.assertEqual(item["observed"]["version"], "1.4.327")
+                self.assertEqual(item["observed"]["session_source"], "live_structured_chat")
+                self.assertEqual(item["observed"]["reviewed_by"], "")
+                self.assertEqual(item["observed"]["review_evidence_ref"], "")
+
+                rejected = module._check_messaging(
+                    {"messaging": migration}, Runner(negations[0]))
+                self.assertEqual(rejected["result"], "fail")
+                self.assertEqual(rejected["observed"]["semantic_basis"], "unknown")
+                self.assertTrue(rejected["observed"]["ordering_negation"])
+                self.assertEqual(rejected["observed"]["reviewed_by"], "")
+
     def test_local_environment_flag_injected_only_when_remote_env_is_set(self):
         """Scripts must pin --environment local only when ORCA_ENVIRONMENT/ORCA_PAIRING_CODE is non-empty."""
         import importlib.util
