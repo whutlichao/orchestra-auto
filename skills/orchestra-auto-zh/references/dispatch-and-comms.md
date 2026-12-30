@@ -22,6 +22,13 @@ Orca 默认会把 worker 放进当前工作区（即 `main`），**这里必须�
   - **UI Keep open 与 CLI `worker-keep-open` 语义区分（`1.4.320`，PR #77620）**：显式 `worker-release` 可清除 CLI `worker-keep-open`；而用户在 App UI 中选择的 Keep open 仅在 Orca 确认 worker 进程已退出且其 worktree 已删除时才会被清除，否则保持 kept。
   - **编排行为修正要点**：pending decision gate 期间 `worker-start` 拒绝认领（`1.4.318`，PR #76152）；`worker-start --on` 超时恢复提示现已打印 `--environment local`（`1.4.317`，PR #74633）；held reply 会发出警告并启用 stranded-mail bounce（`1.4.317`，PR #74761），ask 的未答通知推迟到协调者读到该 ask 的回合（`1.4.317`，PR #74977）；worker 在被停止的回合后静默会触发告警（`1.4.320`，PR #61075）；终端已消失的已结算 worker 仍可读取已保存输出（`1.4.317`，PR #75701）；已配对服务器 reply 在 Run 不存在时会被丢弃（`1.4.320`，PR #76355），已配对 worker 上已消费报告会确认（`1.4.320`，PR #77032）；新 agent 最终 start refusal 仅探测一次（`1.4.318`，PR #76223）。
   - **工作区清理规则（`1.4.317`，PR #75441）**：仅在用户明确要求时，才通过 `orca workspace cleanup rules --json` / `orca workspace cleanup rules set --rule bot-workspaces --on|--off` 读取或切换主机级自动清理规则。
+- **派发与通信更新（`1.4.321` → `1.4.327`）**：
+  - **按优先级读取未读批次（`1.4.324`，PR #82773）**：消费型 `check` 会按 `urgent` → `high` → `normal` 优先级从未读邮件中组批，每个优先级内都是最老消息优先，返回批次按消息到达顺序排列。因此一条紧急消息把较新的正常邮件提前取走后，后续 `check` 仍可能返回更早的正常邮件。
+  - **邮件检查（`1.4.327`）**：`inbox --pending-questions` 会让尚未得到回答的 worker 提问在 `check` 处理之后仍可见；JSON 行包含布尔字段 `handled`。已绑定 helper Run 的 worker 用 `check --dispatch <dispatch_id>` 读取其仍活跃的父 Dispatch；不得同时传 `--dispatch` 与 `--run`，也不得把 `dispatch:<id>` 传给 `--terminal`。
+  - **权限答复与 setup（`1.4.324`，PR #66982 / #80409）**：`deny` 只选择该提示自身的 refuse-once 选项，不存在时直接拒绝；只有 worker 所在宿主启用 *Let coordinators approve worker permission prompts* 时才可用 `approve`，它只选择 allow-once，绝不选择常驻规则；仅允许人工批准的提示仍留给用户。用户仍会看到 Allow/Deny，且先到答案生效。`wait-for-setup` 会暂扣 worker brief，直到 agent 已启动并可接收任务输入。
+  - **打断、提问告警与停顿（`1.4.322`，PR #79964 / #21455 / #79689）**：`send --interrupt` 可停止更新的活跃回合，也可作用于 child worker；无法打断时回执会说明。若一条 `send` 没有回答仍开放的 worker 提问，Orca 会发出警告，应改用 `reply --id <message_id>` 作答。Antigravity 的后台命令运行期间会暂停停顿时告警。
+  - **WSL 与引用选择器（`1.4.327`，PR #90893 / #90849；`1.4.322`，PR #59952）**：WSL 发行版已停止时，`worker-start`、`dispatch` 与 `send` 会拒绝命令，不会把无法执行的工作排入队列。`skills get <skill> --reference <name>` 接受 `recovery-and-cleanup` 这样的短选择器，旧式 `references/*.md` 仍兼容。
+  - **默认基线与回执**：所有新 worktree（包括 `new-child`）都从仓库默认基分支创建，而不是从调用者当前分支创建。需要叠在别的提交上时传 `--base-branch <ref>`；回执的 `baseRef` 会标明实际使用的 ref。
 - **Bot 不可替代受监督 worker（`orca bot`），但 Bot 可作为协调者运行**：
   - `send --to bot:<name>`（或 `--item <n>`）投递给代表主人运行的常驻 bot（`handoff` / `question` / `status`），不会创建隔离的 `new-top-level` worktree 或受监督 `Task`/`Dispatch`。严禁用给 bot 发消息替代 `worker-start --worktree new-top-level`。
   - 当 `orca bot` 自身作为 `orchestra-auto` 协调者运行时（见 [docs/bots/SOUL.md](../../../docs/bots/SOUL.md) 与 [docs/bots/orca-bot-guide.zh-CN.md](../../../docs/bots/orca-bot-guide.zh-CN.md)），其 `$PWD` 是非 git 的 bot 目录（`~/.orca/bots/<name>/`），因此必须向 `init-check.py` 与 `worker-start` 显式传 `--repo <target_repo>`，并用 `--item <n>` 将 worker 关联到对应 bot 事项。
@@ -56,14 +63,14 @@ print(handle)
 '
 ```
 
-唤醒携带 `check` 命令时由接收方亲自运行（须指定 `--terminal "$ORCA_TERMINAL_HANDLE"`）；默认立即标记返回的最老未读 FIFO 批为已处理。若 `check` 输出丢失用 `--retry-request` 找回；失忆后读 `orca orchestration inbox --terminal run:<run_id> --limit 50 --full`（或 `dispatch:<id>`）。
+唤醒携带 `check` 命令时由接收方亲自运行（须指定 `--terminal "$ORCA_TERMINAL_HANDLE"`）；`check` 会立即把返回批次标为已处理。`1.4.324+` 会按 `urgent` → `high` → `normal` 优先级从未读邮件中选出下一批，每个优先级内最老消息优先，返回批次按到达顺序排列；后续 `check` 仍可能返回更早的正常邮件。已绑定 helper Run 的 worker 用 `check --dispatch <dispatch_id>` 读取仍活跃的父 Dispatch（不得与 `--run` 并用，也不得把 `dispatch:<id>` 传给 `--terminal`）。若 `check` 输出丢失，用 `--retry-request` 找回；若上下文压缩或邮件丢失，读 `orca orchestration inbox --terminal run:<run_id> --limit 50 --full`（或 `dispatch:<id>`）；JSON 行包含布尔字段 `handled`，而 `--pending-questions` 会让尚未回答的 worker 提问在 `check` 处理之后仍可见。
 
 ## 3. 确认 `turnStart` 与处理交互提示
 
 - `turnStart: observed`（或该 attempt 产物/状态投影）即为启动证据；`state: ready` **不是**启动证据。
 - 当 `turnStart` 为 `unsupported`、`unobserved` 或缺失时：先 `worker-show --dispatch <id> --json`。有终端看 `terminal show --terminal <handle> --json`；无终端改查 `worker-read --source auto` 与状态投影（不对无终端 worker 强呼 `terminal show`）。
 - 未变的空闲标题（`Pi ready`、`OMP ready`、`Terminal 1`、`OC | ...`）既不证起也不证未起。**仅当**看清完整 preamble 停在输入框且当前未运行 turn 时，允许向原终端补发**一次**裸 Enter；否则取证而不连按 Enter 或重派第二个 Dispatch。
-- **权限提示 / `agentWait`**：核实具体操作、目标路径与风险（`worker-show` 的 `waitingOnHuman` / `observation.agentWait`）。超出边界的请求可用 `orca orchestration deny --dispatch <id> --prompt <approval_id> --reason "<text>"` 单次拒绝并让 worker 继续；**仅当**人类明确授权且宿主开启协调者审批开关时，才可用 `orca orchestration approve --dispatch <id> --prompt <approval_id> --reason "<text>"` 单次放行。涉及越权、账号、付费或不可逆改动须升级，绝不启用常驻放行规则、bypass 或盲按 Enter。
+- **权限提示 / `agentWait`**：核实具体操作、目标路径与风险（`worker-show` 的 `waitingOnHuman` / `observation.agentWait`）。超出边界的请求可用 `orca orchestration deny --dispatch <id> --prompt <approval_id> --reason "<text>"` 单次拒绝并让 worker 继续；Orca 选择该提示自身的 refuse-once 选项，没有该选项时直接拒绝。只有人类明确授权、worker 所在宿主启用 *Let coordinators approve worker permission prompts* 且该提示提供 allow-once 时，才可用 `orca orchestration approve --dispatch <id> --prompt <approval_id> --reason "<text>"`；Orca 绝不选择常驻规则或 bypass，仅允许人工批准的提示仍留给用户。用户仍会看到 Allow/Deny，且先到的答案生效。涉及越权、账号、付费或不可逆改动须升级，绝不启用常驻放行规则、bypass 或盲按 Enter。
 
 ## 4. Worker 提问分类与 `reply` 规范
 
